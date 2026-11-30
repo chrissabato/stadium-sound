@@ -18,6 +18,8 @@ interface Props {
   onToggleAddMode: () => void
   onAddTracksFromFile: () => void
   onAddFromLibrary: () => void
+  onAddCurrentBank: () => void
+  currentBankName: string | null
   onRemoveTrack: (itemId: string) => void
   onReorderTracks: (newTracks: PlaylistTrack[]) => void
   onSelectRow: (index: number) => void
@@ -43,6 +45,8 @@ export function PlaylistPanel({
   onToggleAddMode,
   onAddTracksFromFile,
   onAddFromLibrary,
+  onAddCurrentBank,
+  currentBankName,
   onRemoveTrack,
   onReorderTracks,
   onSelectRow,
@@ -297,6 +301,8 @@ export function PlaylistPanel({
           onToggleAddMode={onToggleAddMode}
           onAddTracksFromFile={onAddTracksFromFile}
           onAddFromLibrary={onAddFromLibrary}
+          onAddCurrentBank={onAddCurrentBank}
+          currentBankName={currentBankName}
           onRemoveTrack={onRemoveTrack}
           onReorderTracks={onReorderTracks}
           onSelectRow={onSelectRow}

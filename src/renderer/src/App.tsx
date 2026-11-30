@@ -838,6 +838,18 @@ export default function App() {
     }))
   }
 
+  function addCurrentBankToPlaylist() {
+    if (!config.selectedPlaylistId || !selectedBank || selectedBank.tracks.length === 0) return
+    const newTracks: PlaylistTrack[] = selectedBank.tracks.map((t) => ({ ...t, itemId: makeId() }))
+    updateConfig((c) => ({
+      ...c,
+      playlists: (c.playlists ?? []).map((p) =>
+        p.id === c.selectedPlaylistId ? { ...p, tracks: [...p.tracks, ...newTracks] } : p
+      )
+    }))
+    warmClips(newTracks)
+  }
+
   function removePlaylistTrack(itemId: string) {
     if (!selectedPlaylist) return
     if (playingPlaylistId === selectedPlaylist.id) {
@@ -1714,6 +1726,8 @@ export default function App() {
             onToggleAddMode={toggleAddToPlaylistMode}
             onAddTracksFromFile={addTracksToPlaylist}
             onAddFromLibrary={() => setAddFromLibraryTarget('playlist')}
+            onAddCurrentBank={addCurrentBankToPlaylist}
+            currentBankName={selectedBank?.name ?? null}
             onRemoveTrack={requestRemovePlaylistTrack}
             onReorderTracks={reorderPlaylistTracks}
             selectedTrackIndex={selectedTrackIndex}

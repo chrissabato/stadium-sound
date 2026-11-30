@@ -13,6 +13,8 @@ interface Props {
   onToggleAddMode: () => void
   onAddTracksFromFile: () => void
   onAddFromLibrary: () => void
+  onAddCurrentBank: () => void
+  currentBankName: string | null
   onRemoveTrack: (itemId: string) => void
   onReorderTracks: (newTracks: PlaylistTrack[]) => void
   onSelectRow: (index: number) => void
@@ -33,6 +35,8 @@ export function PlaylistTrackList({
   onToggleAddMode,
   onAddTracksFromFile,
   onAddFromLibrary,
+  onAddCurrentBank,
+  currentBankName,
   onRemoveTrack,
   onReorderTracks,
   onSelectRow,
@@ -225,6 +229,23 @@ export function PlaylistTrackList({
                   }}
                 >
                   Add from Library
+                </button>
+                <button
+                  onClick={() => { onAddCurrentBank(); setMenuOpen(false) }}
+                  disabled={!currentBankName}
+                  title={currentBankName ? `Add all tracks from "${currentBankName}" to this playlist` : 'No bank selected'}
+                  style={{
+                    padding: '8px 10px',
+                    background: 'transparent',
+                    border: 'none',
+                    borderTop: '1px solid #334155',
+                    textAlign: 'left',
+                    color: currentBankName ? '#e2e8f0' : '#475569',
+                    fontSize: 12,
+                    cursor: currentBankName ? 'pointer' : 'default'
+                  }}
+                >
+                  {currentBankName ? `Add Bank "${currentBankName}"` : 'Add Bank'}
                 </button>
               </div>
             </>
