@@ -14,6 +14,11 @@ export function parseSspSet(content: string): SspPage[] {
   const lines = content.split(/\r?\n/)
   const pages: SspPage[] = []
   let currentPage: SspPage | null = null
+  // The letter prefix of the current section's id (e.g. "B" from "PageB1",
+  // "" for plain "Page1") — prepended to whatever name ends up on the page
+  // (PageName, or the raw section id if that's missing) so the distinction
+  // SSP drew between these pages isn't silently lost on import.
+  let currentPrefix = ''
   const pending = new Map<number, Partial<SspTrack>>()
 
   function flushPage() {
@@ -42,7 +47,12 @@ export function parseSspSet(content: string): SspPage[] {
     if (section) {
       flushPage()
       const name = section[1]
-      currentPage = name.match(/^Page\d+$/i) ? { name, tracks: [] } : null
+      // Page sections are usually "Page<n>" but SSP also uses a single letter
+      // prefix for its special pages — "PageB1" (background music?), "PageQ19"
+      // (a cue page) — so the id after "Page" isn't always purely numeric.
+      const pageMatch = name.match(/^Page([A-Za-z]*)(\d+)$/i)
+      currentPrefix = pageMatch ? pageMatch[1] : ''
+      currentPage = pageMatch ? { name, tracks: [] } : null
       continue
     }
 
@@ -54,7 +64,8 @@ export function parseSspSet(content: string): SspPage[] {
     const val = line.slice(eq + 1)
 
     if (key === 'PageName') {
-      currentPage.name = val.trim()
+      const pageName = val.trim()
+      currentPage.name = currentPrefix ? `${currentPrefix} - ${pageName}` : pageName
       continue
     }
 
