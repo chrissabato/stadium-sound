@@ -118,11 +118,20 @@ export const DEFAULT_CONFIG: AppConfig = {
 export interface AudioDevicePrefs {
   outputDeviceId: string   // '' = system default
   monitorDeviceId: string  // '' = system default
+  // Last-known friendly label for each device (e.g. "Speakers (USB Audio
+  // CODEC)"). Chromium's deviceId is salted together with the OS-level audio
+  // endpoint id, which some USB interfaces regenerate after a sleep/reboot
+  // even though it's the same physical device — the label usually survives
+  // that, so it's kept around to re-match and silently self-heal the id.
+  outputDeviceLabel: string
+  monitorDeviceLabel: string
 }
 
 export const DEFAULT_AUDIO_DEVICE_PREFS: AudioDevicePrefs = {
   outputDeviceId: '',
-  monitorDeviceId: ''
+  monitorDeviceId: '',
+  outputDeviceLabel: '',
+  monitorDeviceLabel: ''
 }
 
 // A library is an indexed folder of media, independent of any event set —

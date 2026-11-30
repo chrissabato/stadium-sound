@@ -67,8 +67,8 @@ const api: ElectronAPI = {
     }
   },
   settings: {
-    setAudioDevices: (outputDeviceId: string, monitorDeviceId: string) =>
-      ipcRenderer.invoke('settings:setAudioDevices', outputDeviceId, monitorDeviceId),
+    setAudioDevices: (outputDeviceId: string, monitorDeviceId: string, outputDeviceLabel: string, monitorDeviceLabel: string) =>
+      ipcRenderer.invoke('settings:setAudioDevices', outputDeviceId, monitorDeviceId, outputDeviceLabel, monitorDeviceLabel),
     setShowTrackTooltips: (enabled: boolean) =>
       ipcRenderer.invoke('settings:setShowTrackTooltips', enabled),
     setShowPlayedIndicator: (enabled: boolean) =>

@@ -17,6 +17,8 @@ interface AppSettings {
   isMaximized: boolean
   outputDeviceId: string
   monitorDeviceId: string
+  outputDeviceLabel: string
+  monitorDeviceLabel: string
   showTrackTooltips: boolean
   showPlayedIndicator: boolean
   showMeters: boolean
@@ -80,6 +82,8 @@ export function loadSettings(): AppSettings {
       isMaximized: typeof parsed.isMaximized === 'boolean' ? parsed.isMaximized : false,
       outputDeviceId: typeof parsed.outputDeviceId === 'string' ? parsed.outputDeviceId : '',
       monitorDeviceId: typeof parsed.monitorDeviceId === 'string' ? parsed.monitorDeviceId : '',
+      outputDeviceLabel: typeof parsed.outputDeviceLabel === 'string' ? parsed.outputDeviceLabel : '',
+      monitorDeviceLabel: typeof parsed.monitorDeviceLabel === 'string' ? parsed.monitorDeviceLabel : '',
       showTrackTooltips: typeof parsed.showTrackTooltips === 'boolean' ? parsed.showTrackTooltips : true,
       showPlayedIndicator: typeof parsed.showPlayedIndicator === 'boolean' ? parsed.showPlayedIndicator : true,
       showMeters: typeof parsed.showMeters === 'boolean' ? parsed.showMeters : true,
@@ -115,6 +119,8 @@ export function loadSettings(): AppSettings {
       isMaximized: false,
       outputDeviceId: '',
       monitorDeviceId: '',
+      outputDeviceLabel: '',
+      monitorDeviceLabel: '',
       showTrackTooltips: true,
       showPlayedIndicator: true,
       showMeters: true,
@@ -177,11 +183,16 @@ export function saveWindowBounds(bounds: WindowBounds, isMaximized: boolean): vo
   )
 }
 
-export function saveAudioDevices(outputDeviceId: string, monitorDeviceId: string): void {
+export function saveAudioDevices(
+  outputDeviceId: string,
+  monitorDeviceId: string,
+  outputDeviceLabel: string,
+  monitorDeviceLabel: string
+): void {
   const s = loadSettings()
   writeFileSync(
     settingsPath(),
-    JSON.stringify({ ...s, outputDeviceId, monitorDeviceId }, null, 2),
+    JSON.stringify({ ...s, outputDeviceId, monitorDeviceId, outputDeviceLabel, monitorDeviceLabel }, null, 2),
     'utf-8'
   )
 }

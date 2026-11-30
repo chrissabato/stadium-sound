@@ -29,6 +29,29 @@ function makeId() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36)
 }
 
+// Resolves a persisted device selection against what's currently enumerated.
+// A direct id match is authoritative (and refreshes the remembered label in
+// case it changed). Otherwise — e.g. a USB interface handed a freshly
+// generated endpoint id by Windows after a sleep/reboot — fall back to the
+// last-known label; a unique label match lets the id self-heal silently.
+// No match at all leaves the stale id in place and reports unmatched, so the
+// caller can warn instead of staying silent while audio quietly falls back
+// to the system default.
+function resolveStoredDevice(
+  id: string,
+  label: string,
+  outputs: MediaDeviceInfo[]
+): { id: string; label: string; matched: boolean } {
+  if (id === '') return { id: '', label: '', matched: true }
+  const byId = outputs.find((d) => d.deviceId === id)
+  if (byId) return { id, label: byId.label, matched: true }
+  if (label) {
+    const candidates = outputs.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications' && d.label === label)
+    if (candidates.length === 1) return { id: candidates[0].deviceId, label, matched: true }
+  }
+  return { id, label, matched: false }
+}
+
 const EMPTY_PLAYED_IDS = new Set<string>()
 
 // The event set autosaves on every change, so a deletion is committed to disk
@@ -290,17 +313,39 @@ export default function App() {
   // concrete device backing the system default — matched via the synthetic
   // 'default' entry's groupId, falling back to its "Default - <label>" label.
   const [systemDefaultDeviceId, setSystemDefaultDeviceId] = useState<string | null>(null)
+  // True once enumeration has run and found no match (by id or remembered
+  // label) for that bus's persisted device — surfaced as a warning in the
+  // Toolbar/Settings instead of staying silent while it falls back to default.
+  const [audioDeviceUnmatched, setAudioDeviceUnmatched] = useState({ output: false, monitor: false })
   useEffect(() => {
     let cancelled = false
     async function refresh() {
       try {
         const outputs = (await navigator.mediaDevices.enumerateDevices())
           .filter((d) => d.kind === 'audiooutput')
+        if (cancelled) return
+
         const def = outputs.find((d) => d.deviceId === 'default')
         const real = def && outputs.find((d) =>
           d.deviceId !== 'default' && d.deviceId !== 'communications' &&
           (d.groupId === def.groupId || (d.label !== '' && def.label.endsWith(d.label))))
-        if (!cancelled) setSystemDefaultDeviceId(real?.deviceId ?? null)
+        setSystemDefaultDeviceId(real?.deviceId ?? null)
+
+        const output = resolveStoredDevice(audioDevices.outputDeviceId, audioDevices.outputDeviceLabel, outputs)
+        const monitor = resolveStoredDevice(audioDevices.monitorDeviceId, audioDevices.monitorDeviceLabel, outputs)
+        setAudioDeviceUnmatched({ output: !output.matched, monitor: !monitor.matched })
+        // A label re-match (or a refreshed label on a still-valid id) found
+        // something different from what's persisted — adopt it so Settings
+        // and the next launch see it as a normal, known selection.
+        if (output.id !== audioDevices.outputDeviceId || output.label !== audioDevices.outputDeviceLabel ||
+            monitor.id !== audioDevices.monitorDeviceId || monitor.label !== audioDevices.monitorDeviceLabel) {
+          setAudioDevices({
+            outputDeviceId: output.id,
+            outputDeviceLabel: output.label,
+            monitorDeviceId: monitor.id,
+            monitorDeviceLabel: monitor.label
+          })
+        }
       } catch {
         if (!cancelled) setSystemDefaultDeviceId(null)
       }
@@ -311,7 +356,7 @@ export default function App() {
       cancelled = true
       navigator.mediaDevices.removeEventListener('devicechange', refresh)
     }
-  }, [])
+  }, [audioDevices.outputDeviceId, audioDevices.outputDeviceLabel, audioDevices.monitorDeviceId, audioDevices.monitorDeviceLabel])
 
   const resolveDeviceId = (id: string) =>
     id === '' || id === 'default' || id === 'communications' ? systemDefaultDeviceId : id
@@ -1372,6 +1417,7 @@ export default function App() {
         masterVolume={config.masterVolume}
         isMonitorMode={audio.isMonitorMode}
         monitorDisabled={monitorMatchesOutput}
+        audioDeviceUnmatched={audioDeviceUnmatched}
         showPlaylistPanel={showPlaylistPanel}
         isFullscreen={isFullscreen}
         banks={config.banks}
@@ -1867,8 +1913,11 @@ export default function App() {
           fadeOut: config.fadeOut ?? 0,
           crossFade: config.crossFade ?? 0,
           outputDeviceId: audioDevices.outputDeviceId,
-          monitorDeviceId: audioDevices.monitorDeviceId
+          monitorDeviceId: audioDevices.monitorDeviceId,
+          outputDeviceLabel: audioDevices.outputDeviceLabel,
+          monitorDeviceLabel: audioDevices.monitorDeviceLabel
         }}
+        audioDeviceUnmatched={audioDeviceUnmatched}
         onChange={(s) => {
           updateConfig((c) => ({ ...c, fadeIn: s.fadeIn, fadeOut: s.fadeOut, crossFade: s.crossFade }))
           // Fade sliders fire this on every drag tick (dozens/sec) but never
@@ -1876,7 +1925,12 @@ export default function App() {
           // synchronous settings write + IPC round-trip) when one actually
           // changed, instead of flooding the main process on every pixel.
           if (s.outputDeviceId !== audioDevices.outputDeviceId || s.monitorDeviceId !== audioDevices.monitorDeviceId) {
-            setAudioDevices({ outputDeviceId: s.outputDeviceId, monitorDeviceId: s.monitorDeviceId })
+            setAudioDevices({
+              outputDeviceId: s.outputDeviceId,
+              monitorDeviceId: s.monitorDeviceId,
+              outputDeviceLabel: s.outputDeviceLabel,
+              monitorDeviceLabel: s.monitorDeviceLabel
+            })
           }
         }}
         showTrackTooltips={showTrackTooltips}

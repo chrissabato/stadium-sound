@@ -9,12 +9,15 @@ interface FadeConfig {
   crossFade: number
   outputDeviceId: string
   monitorDeviceId: string
+  outputDeviceLabel: string
+  monitorDeviceLabel: string
 }
 
 interface Props {
   open: boolean
   config: FadeConfig
   onChange: (c: FadeConfig) => void
+  audioDeviceUnmatched: { output: boolean; monitor: boolean }
   showTrackTooltips: boolean
   onShowTrackTooltipsChange: (enabled: boolean) => void
   showPlayedIndicator: boolean
@@ -107,7 +110,7 @@ function FadeRow({
   )
 }
 
-export function Settings({ open, config, onChange, showTrackTooltips, onShowTrackTooltipsChange, showPlayedIndicator, onShowPlayedIndicatorChange, enablePlayCounts, onEnablePlayCountsChange, spacebarAction, onSpacebarActionChange, escapeAction, onEscapeActionChange, showMeters, onShowMetersChange, telemetryOptOut, onTelemetryOptOutChange, networkControl, networkStatus, onNetworkControlChange, uiZoom, onUiZoomChange, normalizeTargetLufs, onNormalizeTargetLufsChange, talkDuckLevel, onTalkDuckLevelChange, colorLabelNames, onColorLabelNamesChange, enableColorLabels, onEnableColorLabelsChange, onResetAllTrackMetadata, resettingMetadata, onShowChangelog, onClose }: Props) {
+export function Settings({ open, config, onChange, audioDeviceUnmatched, showTrackTooltips, onShowTrackTooltipsChange, showPlayedIndicator, onShowPlayedIndicatorChange, enablePlayCounts, onEnablePlayCountsChange, spacebarAction, onSpacebarActionChange, escapeAction, onEscapeActionChange, showMeters, onShowMetersChange, telemetryOptOut, onTelemetryOptOutChange, networkControl, networkStatus, onNetworkControlChange, uiZoom, onUiZoomChange, normalizeTargetLufs, onNormalizeTargetLufsChange, talkDuckLevel, onTalkDuckLevelChange, colorLabelNames, onColorLabelNamesChange, enableColorLabels, onEnableColorLabelsChange, onResetAllTrackMetadata, resettingMetadata, onShowChangelog, onClose }: Props) {
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([])
   const [version, setVersion] = useState('')
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ state: 'idle' })
@@ -243,7 +246,9 @@ export function Settings({ open, config, onChange, showTrackTooltips, onShowTrac
           </div>
 
           {(['outputDeviceId', 'monitorDeviceId'] as const).map((key) => {
+            const labelKey = key === 'outputDeviceId' ? 'outputDeviceLabel' : 'monitorDeviceLabel'
             const selected = config[key]
+            const unmatched = key === 'outputDeviceId' ? audioDeviceUnmatched.output : audioDeviceUnmatched.monitor
             // The device list only reflects what's currently plugged in. If the
             // persisted selection was unplugged/renamed since, it won't match any
             // <option> here — without this, the <select> silently falls back to
@@ -251,42 +256,53 @@ export function Settings({ open, config, onChange, showTrackTooltips, onShowTrac
             // actual stored device id and hides why e.g. the Monitor button is disabled.
             const isKnownSelection = selected === '' || audioDevices.some((d) => d.deviceId === selected)
             return (
-              <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#f1f5f9' }}>
-                    {key === 'outputDeviceId' ? 'Output' : 'Monitor'}
+              <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: '#f1f5f9' }}>
+                      {key === 'outputDeviceId' ? 'Output' : 'Monitor'}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                      {key === 'outputDeviceId'
+                        ? 'Main venue audio output'
+                        : 'Private preview output (headphones / cue mix)'}
+                    </div>
                   </div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                    {key === 'outputDeviceId'
-                      ? 'Main venue audio output'
-                      : 'Private preview output (headphones / cue mix)'}
-                  </div>
+                  <select
+                    value={selected}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      const label = id === '' ? '' : audioDevices.find((d) => d.deviceId === id)?.label ?? ''
+                      onChange({ ...config, [key]: id, [labelKey]: label })
+                    }}
+                    style={{
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      borderRadius: 4,
+                      color: isKnownSelection ? '#f1f5f9' : '#f87171',
+                      padding: '6px 10px',
+                      fontSize: 13,
+                      minWidth: 200,
+                      maxWidth: 240,
+                      flexShrink: 0
+                    }}
+                  >
+                    <option value="">System Default</option>
+                    {!isKnownSelection && (
+                      <option value={selected}>Unavailable device ({selected.slice(0, 8)})</option>
+                    )}
+                    {audioDevices.map((d) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.label || `Device ${d.deviceId.slice(0, 8)}`}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <select
-                  value={selected}
-                  onChange={(e) => update(key, e.target.value)}
-                  style={{
-                    background: '#0f172a',
-                    border: '1px solid #334155',
-                    borderRadius: 4,
-                    color: isKnownSelection ? '#f1f5f9' : '#f87171',
-                    padding: '6px 10px',
-                    fontSize: 13,
-                    minWidth: 200,
-                    maxWidth: 240,
-                    flexShrink: 0
-                  }}
-                >
-                  <option value="">System Default</option>
-                  {!isKnownSelection && (
-                    <option value={selected}>Unavailable device ({selected.slice(0, 8)})</option>
-                  )}
-                  {audioDevices.map((d) => (
-                    <option key={d.deviceId} value={d.deviceId}>
-                      {d.label || `Device ${d.deviceId.slice(0, 8)}`}
-                    </option>
-                  ))}
-                </select>
+                {unmatched && (
+                  <div style={{ fontSize: 11, color: '#f87171' }}>
+                    ⚠ {config[labelKey] ? `"${config[labelKey]}"` : 'This device'} could not be found — audio is falling back to the system default until you pick a device above.
+                  </div>
+                )}
               </div>
             )
           })}

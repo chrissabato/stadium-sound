@@ -138,7 +138,7 @@ export function useConfig(): ConfigState {
 
   const setAudioDevices = useCallback((prefs: AudioDevicePrefs) => {
     setAudioDevicesState(prefs)
-    window.electronAPI.settings.setAudioDevices(prefs.outputDeviceId, prefs.monitorDeviceId)
+    window.electronAPI.settings.setAudioDevices(prefs.outputDeviceId, prefs.monitorDeviceId, prefs.outputDeviceLabel, prefs.monitorDeviceLabel)
   }, [])
 
   const setShowTrackTooltips = useCallback((enabled: boolean) => {

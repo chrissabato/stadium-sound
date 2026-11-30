@@ -8,6 +8,7 @@ interface Props {
   masterVolume: number
   isMonitorMode: boolean
   monitorDisabled: boolean
+  audioDeviceUnmatched: { output: boolean; monitor: boolean }
   showPlaylistPanel: boolean
   isFullscreen: boolean
   banks: Bank[]
@@ -32,7 +33,7 @@ interface Props {
   onAddLibraryTrack: (track: LibraryTrack) => void
 }
 
-export function Toolbar({ currentFilePath, masterVolume, isMonitorMode, monitorDisabled, showPlaylistPanel, isFullscreen, banks, libraries, searchRef, onVolumeChange, onStopAll, onToggleMonitor, onTogglePlaylistPanel, onToggleFullscreen, onOpenSettings, showPlayedIndicator, onResetPlayed, onVerifyTracks, onOpenLoudnessReport, enablePlayCounts, onOpenPlayCountReport, onOpenShortcuts, onOpenFeedback, onOpenLibraries, onSelectSearchResult, onAddLibraryTrack }: Props) {
+export function Toolbar({ currentFilePath, masterVolume, isMonitorMode, monitorDisabled, audioDeviceUnmatched, showPlaylistPanel, isFullscreen, banks, libraries, searchRef, onVolumeChange, onStopAll, onToggleMonitor, onTogglePlaylistPanel, onToggleFullscreen, onOpenSettings, showPlayedIndicator, onResetPlayed, onVerifyTracks, onOpenLoudnessReport, enablePlayCounts, onOpenPlayCountReport, onOpenShortcuts, onOpenFeedback, onOpenLibraries, onSelectSearchResult, onAddLibraryTrack }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const fileName = currentFilePath
     ? currentFilePath.split(/[\\/]/).pop() ?? 'Event Set'
@@ -75,6 +76,31 @@ export function Toolbar({ currentFilePath, masterVolume, isMonitorMode, monitorD
           {Math.round(masterVolume * 100)}%
         </span>
       </div>
+
+      {(audioDeviceUnmatched.output || audioDeviceUnmatched.monitor) && (
+        <button
+          onClick={onOpenSettings}
+          title={
+            audioDeviceUnmatched.output && audioDeviceUnmatched.monitor
+              ? 'Output and Monitor devices not found — audio is falling back to the system default. Click to reselect them in Settings.'
+              : audioDeviceUnmatched.output
+                ? 'Output device not found — audio is falling back to the system default. Click to reselect it in Settings.'
+                : 'Monitor device not found — audio is falling back to the system default. Click to reselect it in Settings.'
+          }
+          style={{
+            padding: '6px 10px',
+            background: '#451a03',
+            border: '1px solid #b45309',
+            borderRadius: 4,
+            color: '#fde68a',
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          ⚠ Audio Device
+        </button>
+      )}
 
       <button
         onClick={onToggleMonitor}

@@ -100,7 +100,9 @@ export function registerIpcHandlers(): void {
     const settings = loadSettings()
     const audioDevices = {
       outputDeviceId: settings.outputDeviceId,
-      monitorDeviceId: settings.monitorDeviceId
+      monitorDeviceId: settings.monitorDeviceId,
+      outputDeviceLabel: settings.outputDeviceLabel,
+      monitorDeviceLabel: settings.monitorDeviceLabel
     }
     const showTrackTooltips = settings.showTrackTooltips
     const showPlayedIndicator = settings.showPlayedIndicator
@@ -131,8 +133,8 @@ export function registerIpcHandlers(): void {
 
   // Machine-level audio device preference — saved independently of the event
   // set file so it persists across restarts even for an unsaved show.
-  ipcMain.handle('settings:setAudioDevices', (_event, outputDeviceId: string, monitorDeviceId: string) => {
-    saveAudioDevices(outputDeviceId, monitorDeviceId)
+  ipcMain.handle('settings:setAudioDevices', (_event, outputDeviceId: string, monitorDeviceId: string, outputDeviceLabel: string, monitorDeviceLabel: string) => {
+    saveAudioDevices(outputDeviceId, monitorDeviceId, outputDeviceLabel, monitorDeviceLabel)
   })
 
   // Machine-level UI preference — same rationale as audio devices above.

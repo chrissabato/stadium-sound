@@ -118,7 +118,7 @@ export interface ElectronAPI {
     onScanComplete: (callback: (result: { id: string; libraries: MediaLibrary[] }) => void) => () => void
   }
   settings: {
-    setAudioDevices: (outputDeviceId: string, monitorDeviceId: string) => Promise<void>
+    setAudioDevices: (outputDeviceId: string, monitorDeviceId: string, outputDeviceLabel: string, monitorDeviceLabel: string) => Promise<void>
     setShowTrackTooltips: (enabled: boolean) => Promise<void>
     setShowPlayedIndicator: (enabled: boolean) => Promise<void>
     setShowMeters: (enabled: boolean) => Promise<void>
