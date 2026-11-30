@@ -56,10 +56,24 @@ interface AppSettings {
   // level) — an operator calibration like normalizeTargetLufs, not show
   // content.
   talkDuckLevel: number
+  // User-dragged width (px) of the playlist side panel — a window-chrome
+  // preference like windowBounds, not show content.
+  playlistPanelWidth: number
 }
 
 function validKeyAction(value: unknown): 'stop' | 'pause' {
   return value === 'pause' ? 'pause' : 'stop'
+}
+
+const DEFAULT_PLAYLIST_PANEL_WIDTH = 260
+const MIN_PLAYLIST_PANEL_WIDTH = 200
+const MAX_PLAYLIST_PANEL_WIDTH = 600
+
+function validPlaylistPanelWidth(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) &&
+    value >= MIN_PLAYLIST_PANEL_WIDTH && value <= MAX_PLAYLIST_PANEL_WIDTH
+    ? value
+    : DEFAULT_PLAYLIST_PANEL_WIDTH
 }
 
 function settingsPath(): string {
@@ -105,7 +119,8 @@ export function loadSettings(): AppSettings {
       enablePlayCounts: typeof parsed.enablePlayCounts === 'boolean' ? parsed.enablePlayCounts : false,
       spacebarAction: validKeyAction(parsed.spacebarAction),
       escapeAction: validKeyAction(parsed.escapeAction),
-      talkDuckLevel: validTalkDuckLevel(parsed.talkDuckLevel)
+      talkDuckLevel: validTalkDuckLevel(parsed.talkDuckLevel),
+      playlistPanelWidth: validPlaylistPanelWidth(parsed.playlistPanelWidth)
     }
     if (parsed.remoteToken !== settings.remoteToken || parsed.installId !== settings.installId) {
       writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf-8')
@@ -138,7 +153,8 @@ export function loadSettings(): AppSettings {
       enablePlayCounts: false,
       spacebarAction: 'stop',
       escapeAction: 'stop',
-      talkDuckLevel: DEFAULT_TALK_DUCK_LEVEL
+      talkDuckLevel: DEFAULT_TALK_DUCK_LEVEL,
+      playlistPanelWidth: DEFAULT_PLAYLIST_PANEL_WIDTH
     }
     return settings
   }
@@ -265,6 +281,11 @@ export function saveEscapeAction(escapeAction: 'stop' | 'pause'): void {
 export function saveTalkDuckLevel(talkDuckLevel: number): void {
   const s = loadSettings()
   writeFileSync(settingsPath(), JSON.stringify({ ...s, talkDuckLevel: validTalkDuckLevel(talkDuckLevel) }, null, 2), 'utf-8')
+}
+
+export function savePlaylistPanelWidth(playlistPanelWidth: number): void {
+  const s = loadSettings()
+  writeFileSync(settingsPath(), JSON.stringify({ ...s, playlistPanelWidth: validPlaylistPanelWidth(playlistPanelWidth) }, null, 2), 'utf-8')
 }
 
 // Not IPC-exposed — only telemetry.ts calls this, to record when the last ping went out.

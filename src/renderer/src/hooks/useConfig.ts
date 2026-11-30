@@ -58,6 +58,10 @@ export interface ConfigState {
   // settingsStore.ts.
   talkDuckLevel: number
   setTalkDuckLevel: (level: number) => void
+  // User-dragged width (px) of the playlist side panel — machine-level, see
+  // settingsStore.ts.
+  playlistPanelWidth: number
+  setPlaylistPanelWidth: (width: number) => void
   // Non-null while a File > Import Folder… scan is running in the main
   // process — drives the progress overlay in App.tsx.
   folderImportProgress: { scanned: number; total: number } | null
@@ -92,6 +96,7 @@ export function useConfig(): ConfigState {
   const [spacebarAction, setSpacebarActionState] = useState<'stop' | 'pause'>('stop')
   const [escapeAction, setEscapeActionState] = useState<'stop' | 'pause'>('stop')
   const [talkDuckLevel, setTalkDuckLevelState] = useState(0.2)
+  const [playlistPanelWidth, setPlaylistPanelWidthState] = useState(260)
   const [folderImportProgress, setFolderImportProgress] = useState<{ scanned: number; total: number } | null>(null)
 
   const configRef = useRef<AppConfig>(DEFAULT_CONFIG)
@@ -131,6 +136,7 @@ export function useConfig(): ConfigState {
       setSpacebarActionState(state.spacebarAction)
       setEscapeActionState(state.escapeAction)
       setTalkDuckLevelState(state.talkDuckLevel)
+      setPlaylistPanelWidthState(state.playlistPanelWidth)
       setLoaded(true)
     })
     return removeStatus
@@ -184,6 +190,13 @@ export function useConfig(): ConfigState {
   const setTalkDuckLevel = useCallback((level: number) => {
     setTalkDuckLevelState(level)
     window.electronAPI.settings.setTalkDuckLevel(level)
+  }, [])
+
+  // Called only on drag-end (see PlaylistPanel's resize handle), not on every
+  // pixel, so this doesn't need its own debouncing.
+  const setPlaylistPanelWidth = useCallback((width: number) => {
+    setPlaylistPanelWidthState(width)
+    window.electronAPI.settings.setPlaylistPanelWidth(width)
   }, [])
 
   const setNetworkControl = useCallback(async (prefs: NetworkControlPrefs) => {
@@ -389,5 +402,5 @@ export function useConfig(): ConfigState {
     return remove
   }, [])
 
-  return { config, currentFilePath, loaded, updateConfig, audioDevices, setAudioDevices, showTrackTooltips, setShowTrackTooltips, showPlayedIndicator, setShowPlayedIndicator, showMeters, setShowMeters, networkControl, networkStatus, setNetworkControl, uiZoom, setUiZoom, normalizeTargetLufs, setNormalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, setTelemetryOptOut, colorLabelNames, setColorLabelNames, enableColorLabels, setEnableColorLabels, enablePlayCounts, setEnablePlayCounts, spacebarAction, setSpacebarAction, escapeAction, setEscapeAction, talkDuckLevel, setTalkDuckLevel, folderImportProgress }
+  return { config, currentFilePath, loaded, updateConfig, audioDevices, setAudioDevices, showTrackTooltips, setShowTrackTooltips, showPlayedIndicator, setShowPlayedIndicator, showMeters, setShowMeters, networkControl, networkStatus, setNetworkControl, uiZoom, setUiZoom, normalizeTargetLufs, setNormalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, setTelemetryOptOut, colorLabelNames, setColorLabelNames, enableColorLabels, setEnableColorLabels, enablePlayCounts, setEnablePlayCounts, spacebarAction, setSpacebarAction, escapeAction, setEscapeAction, talkDuckLevel, setTalkDuckLevel, playlistPanelWidth, setPlaylistPanelWidth, folderImportProgress }
 }

@@ -2,7 +2,12 @@ import React, { useState, useRef } from 'react'
 import type { Playlist, PlaylistTrack } from '../types'
 import { PlaylistTrackList } from './PlaylistTrackList'
 
+const MIN_PANEL_WIDTH = 200
+const MAX_PANEL_WIDTH = 600
+
 interface Props {
+  width: number
+  onWidthChange: (width: number) => void
   playlists: Playlist[]
   selectedPlaylistId: string
   isAddToPlaylistMode: boolean
@@ -30,6 +35,8 @@ interface Props {
 }
 
 export function PlaylistPanel({
+  width,
+  onWidthChange,
   playlists,
   selectedPlaylistId,
   isAddToPlaylistMode,
@@ -63,8 +70,42 @@ export function PlaylistPanel({
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
   const dragCounter = useRef(0)
+  // Live width while dragging the resize handle — only committed via
+  // onWidthChange (a settings write) on mouseup, not on every pixel moved.
+  const [dragWidth, setDragWidth] = useState<number | null>(null)
+  const resizeStartRef = useRef<{ x: number; width: number } | null>(null)
 
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) ?? null
+
+  function handleResizeMove(e: MouseEvent) {
+    const start = resizeStartRef.current
+    if (!start) return
+    // The handle sits on the panel's left edge — dragging left (toward the
+    // main content) should widen the panel, so the delta is inverted.
+    const next = Math.min(MAX_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, start.width + (start.x - e.clientX)))
+    setDragWidth(next)
+  }
+
+  function handleResizeEnd() {
+    window.removeEventListener('mousemove', handleResizeMove)
+    window.removeEventListener('mouseup', handleResizeEnd)
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+    resizeStartRef.current = null
+    setDragWidth((w) => {
+      if (w !== null) onWidthChange(w)
+      return null
+    })
+  }
+
+  function handleResizeStart(e: React.MouseEvent) {
+    e.preventDefault()
+    resizeStartRef.current = { x: e.clientX, width }
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    window.addEventListener('mousemove', handleResizeMove)
+    window.addEventListener('mouseup', handleResizeEnd)
+  }
 
   function handleDragStart(i: number) {
     setDragIndex(i)
@@ -121,13 +162,27 @@ export function PlaylistPanel({
 
   return (
     <div style={{
-      width: 260,
+      position: 'relative',
+      width: dragWidth ?? width,
       background: '#0f172a',
       borderLeft: '1px solid #1e293b',
       display: 'flex',
       flexDirection: 'column',
       flexShrink: 0
     }}>
+      <div
+        onMouseDown={handleResizeStart}
+        title="Drag to resize"
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          left: -3,
+          width: 6,
+          cursor: 'col-resize',
+          zIndex: 1
+        }}
+      />
       <div style={{
         display: 'flex',
         alignItems: 'center',

@@ -4,7 +4,7 @@ import { readFile, access } from 'fs/promises'
 import { readFileSync, writeFileSync } from 'fs'
 import { loadEventSet, saveEventSet, eventSetExists } from './eventSetStore'
 import { loadBankFile, saveBankFile } from './bankStore'
-import { loadSettings, addRecentFile, clearRecentFiles, saveAudioDevices, saveShowTrackTooltips, saveShowPlayedIndicator, saveShowMeters, saveNetworkControl, saveUiZoom, saveNormalizeTargetLufs, saveLastSeenChangelogVersion, saveTelemetryOptOut, saveEnableColorLabels, saveEnablePlayCounts, saveSpacebarAction, saveEscapeAction, saveTalkDuckLevel } from './settingsStore'
+import { loadSettings, addRecentFile, clearRecentFiles, saveAudioDevices, saveShowTrackTooltips, saveShowPlayedIndicator, saveShowMeters, saveNetworkControl, saveUiZoom, saveNormalizeTargetLufs, saveLastSeenChangelogVersion, saveTelemetryOptOut, saveEnableColorLabels, saveEnablePlayCounts, saveSpacebarAction, saveEscapeAction, saveTalkDuckLevel, savePlaylistPanelWidth } from './settingsStore'
 import { getNetworkControlStatus, startNetworkControl, stopNetworkControl, updateRemoteState } from './networkControl'
 import { buildMenu } from './menu'
 import { parseSspSet } from './sspImporter'
@@ -117,18 +117,19 @@ export function registerIpcHandlers(): void {
     const spacebarAction = settings.spacebarAction
     const escapeAction = settings.escapeAction
     const talkDuckLevel = settings.talkDuckLevel
+    const playlistPanelWidth = settings.playlistPanelWidth
     if (settings.lastFile && eventSetExists(settings.lastFile)) {
       try {
         const config = loadEventSet(settings.lastFile)
-        return { config, filePath: settings.lastFile, recentFiles: settings.recentFiles, audioDevices, showTrackTooltips, showPlayedIndicator, showMeters, networkControl, uiZoom, normalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, enableColorLabels, enablePlayCounts, spacebarAction, escapeAction, talkDuckLevel }
+        return { config, filePath: settings.lastFile, recentFiles: settings.recentFiles, audioDevices, showTrackTooltips, showPlayedIndicator, showMeters, networkControl, uiZoom, normalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, enableColorLabels, enablePlayCounts, spacebarAction, escapeAction, talkDuckLevel, playlistPanelWidth }
       } catch (err) {
         // File exists but is unreadable — tell the user, remove from recents, start blank
         showOpenError(settings.lastFile, err, 'Your last event set could not be reopened.')
         const recentFiles = settings.recentFiles.filter((f) => f !== settings.lastFile)
-        return { config: null, filePath: null, recentFiles, audioDevices, showTrackTooltips, showPlayedIndicator, showMeters, networkControl, uiZoom, normalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, enableColorLabels, enablePlayCounts, spacebarAction, escapeAction, talkDuckLevel }
+        return { config: null, filePath: null, recentFiles, audioDevices, showTrackTooltips, showPlayedIndicator, showMeters, networkControl, uiZoom, normalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, enableColorLabels, enablePlayCounts, spacebarAction, escapeAction, talkDuckLevel, playlistPanelWidth }
       }
     }
-    return { config: null, filePath: null, recentFiles: settings.recentFiles, audioDevices, showTrackTooltips, showPlayedIndicator, showMeters, networkControl, uiZoom, normalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, enableColorLabels, enablePlayCounts, spacebarAction, escapeAction, talkDuckLevel }
+    return { config: null, filePath: null, recentFiles: settings.recentFiles, audioDevices, showTrackTooltips, showPlayedIndicator, showMeters, networkControl, uiZoom, normalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, enableColorLabels, enablePlayCounts, spacebarAction, escapeAction, talkDuckLevel, playlistPanelWidth }
   })
 
   // Machine-level audio device preference — saved independently of the event
@@ -200,6 +201,12 @@ export function registerIpcHandlers(): void {
   // Machine-level preference — same rationale as audio devices above.
   ipcMain.handle('settings:setNormalizeTargetLufs', (_event, lufs: number) => {
     saveNormalizeTargetLufs(lufs)
+  })
+
+  // Machine-level UI preference — only written on drag-end (see the renderer
+  // side), not on every pixel, so this isn't a hot path.
+  ipcMain.handle('settings:setPlaylistPanelWidth', (_event, width: number) => {
+    savePlaylistPanelWidth(width)
   })
 
   // Machine-level UI preference — same rationale as audio devices above.
