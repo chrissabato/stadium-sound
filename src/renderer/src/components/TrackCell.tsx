@@ -14,6 +14,7 @@ interface Props {
   isPaused: boolean
   isReordering: boolean
   isAddToPlaylistMode: boolean
+  disabled?: boolean
   showTooltip: boolean
   showPlayCount: boolean
   isHighlighted: boolean
@@ -24,7 +25,7 @@ interface Props {
   onDelete: () => void
 }
 
-export function TrackCell({ track, isPlaying, isMonitorPlaying, isPlayed, isMissing, isLoading, playStartWallTime, isPaused, isReordering, isAddToPlaylistMode, showTooltip, showPlayCount, isHighlighted, bankName, colorLabelNames, onClick, onEdit, onDelete }: Props) {
+export function TrackCell({ track, isPlaying, isMonitorPlaying, isPlayed, isMissing, isLoading, playStartWallTime, isPaused, isReordering, isAddToPlaylistMode, disabled, showTooltip, showPlayCount, isHighlighted, bankName, colorLabelNames, onClick, onEdit, onDelete }: Props) {
   const trackDuration = track.outPoint - track.inPoint
   const hasCustomPoints = track.inPoint > 0 || track.outPoint < track.duration
   // The editor only persists volume when it's not exactly 1 (full = undefined).
@@ -77,7 +78,7 @@ export function TrackCell({ track, isPlaying, isMonitorPlaying, isPlayed, isMiss
       ref={cellRef}
       onClick={onClick}
       onContextMenu={(e) => {
-        if (isReordering || isAddToPlaylistMode) return
+        if (isReordering || isAddToPlaylistMode || disabled) return
         e.preventDefault()
         setContextMenu({ x: e.clientX, y: e.clientY })
       }}
@@ -87,13 +88,14 @@ export function TrackCell({ track, isPlaying, isMonitorPlaying, isPlayed, isMiss
         background: isReordering ? '#1e3a5f' : isPlaying ? '#15803d' : isMonitorPlaying ? '#052e12' : isPlayed ? '#7f1d1d' : isMissing ? '#1c1408' : '#1e293b',
         border: `1px solid ${isHighlighted ? '#3b82f6' : isReordering ? '#3b82f6' : isPlaying ? '#16a34a' : isMonitorPlaying ? '#39ff14' : isPlayed ? '#991b1b' : isMissing ? '#78350f' : '#334155'}`,
         borderRadius: 4,
-        cursor: isReordering ? 'grab' : 'pointer',
+        cursor: isReordering ? 'grab' : disabled ? 'default' : 'pointer',
+        opacity: disabled && !isPlaying ? 0.55 : 1,
         minHeight: 72,
         minWidth: 0,
         display: 'flex',
         flexDirection: 'column',
         gap: 2,
-        transition: 'background 0.1s, border-color 0.1s, box-shadow 0.2s',
+        transition: 'background 0.1s, border-color 0.1s, box-shadow 0.2s, opacity 0.15s',
         boxShadow: [
           isHighlighted ? '0 0 0 3px #3b82f6, 0 0 16px rgba(59,130,246,0.6)' : null,
           isPlaying ? '0 0 12px rgba(21,128,61,0.5)' : null,
@@ -103,7 +105,7 @@ export function TrackCell({ track, isPlaying, isMonitorPlaying, isPlayed, isMiss
       }}
       onMouseEnter={(e) => {
         const el = e.currentTarget
-        if (!isPlaying) el.style.background = isReordering ? '#254a7a' : isMonitorPlaying ? '#0a3d18' : isPlayed ? '#991b1b' : '#263548'
+        if (!isPlaying && !disabled) el.style.background = isReordering ? '#254a7a' : isMonitorPlaying ? '#0a3d18' : isPlayed ? '#991b1b' : '#263548'
         if (showTooltip) {
           const rect = el.getBoundingClientRect()
           const above = rect.top > 70

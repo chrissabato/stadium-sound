@@ -90,6 +90,7 @@ export default function App() {
   const [colorFilter, setColorFilter] = useState<string | null>(null)
   const [colorFilterOpen, setColorFilterOpen] = useState(false)
   const [isReordering, setIsReordering] = useState(false)
+  const [isAutoMode, setIsAutoMode] = useState(false)
   const [missingFileIds, setMissingFileIds] = useState<Set<string>>(new Set())
   const [showPlaylistPanel, setShowPlaylistPanel] = useState(false)
   const [isAddToPlaylistMode, setIsAddToPlaylistMode] = useState(false)
@@ -100,6 +101,7 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null)
   const suppressPlaylistAdvanceRef = useRef(false)
+  const lastAutoTrackIdRef = useRef<string | null>(null)
   const searchRef = useRef<TrackSearchHandle>(null)
 
   // Turning the feature off mid-session shouldn't leave the grid stuck
@@ -558,12 +560,29 @@ export default function App() {
   // Excludes tracks already played this event (see playedIds) and tracks whose
   // file is known missing, so Random never re-triggers something just heard
   // or silently no-ops on a broken file.
-  function playRandomTrack() {
-    if (!selectedBank) return
+  function playRandomTrack(): boolean {
+    if (!selectedBank) return false
     const candidates = selectedBank.tracks.filter((t) => !playedIds.has(t.id) && !missingFileIds.has(t.id))
-    if (candidates.length === 0) return
+    if (candidates.length === 0) return false
     const track = candidates[Math.floor(Math.random() * candidates.length)]
+    lastAutoTrackIdRef.current = track.id
     playTrack(track)
+    return true
+  }
+
+  // Auto mode only arms the status — it never plays anything itself. Once on,
+  // the auto-advance effect below picks a random unplayed track whenever the
+  // current one ends naturally (whatever started it), and turns the mode back
+  // off once nothing unplayed is left or playback is hijacked/stopped.
+  function toggleAutoMode() {
+    setIsAutoMode((v) => {
+      const next = !v
+      if (next) {
+        setIsReordering(false)
+        setIsAddToPlaylistMode(false)
+      }
+      return next
+    })
   }
 
   function playTrack(track: Track) {
@@ -580,6 +599,7 @@ export default function App() {
     }
     if (audio.playingTrackId === track.id) {
       breakPlaylistChain()
+      setIsAutoMode(false)
       audio.stopAll()
       return
     }
@@ -655,9 +675,23 @@ export default function App() {
     }
   }, [audio.playingTrackId])
 
+  // Auto mode: same shape as the playlist auto-advance above — pick another
+  // random unplayed track once the current one ends naturally, and bail out
+  // (turning the mode off) if the single audio slot gets hijacked instead.
+  useEffect(() => {
+    if (!isAutoMode) return
+
+    if (audio.playingTrackId === null) {
+      if (!playRandomTrack()) setIsAutoMode(false)
+    } else if (audio.playingTrackId !== lastAutoTrackIdRef.current) {
+      setIsAutoMode(false)
+    }
+  }, [audio.playingTrackId])
+
   function stopAll() {
     advancePastStoppedTrack()
     breakPlaylistChain()
+    setIsAutoMode(false)
     audio.stopImmediate()
     audio.stopMonitorImmediate()
   }
@@ -665,6 +699,7 @@ export default function App() {
   function stopWithFade() {
     advancePastStoppedTrack()
     breakPlaylistChain()
+    setIsAutoMode(false)
     audio.stopAll()
   }
 
@@ -1004,7 +1039,10 @@ export default function App() {
   function toggleAddToPlaylistMode() {
     setIsAddToPlaylistMode((v) => {
       const next = !v
-      if (next) setIsReordering(false)
+      if (next) {
+        setIsReordering(false)
+        setIsAutoMode(false)
+      }
       return next
     })
   }
@@ -1404,7 +1442,7 @@ export default function App() {
                 <div style={{ position: 'relative' }}>
                   <button
                     onClick={() => setColorFilterOpen((v) => !v)}
-                    disabled={isReordering}
+                    disabled={isReordering || isAutoMode}
                     title="Filter by color"
                     style={{
                       display: 'flex',
@@ -1414,9 +1452,9 @@ export default function App() {
                       background: colorFilterOpen ? '#1e3a5f' : '#1e293b',
                       border: `1px solid ${colorFilterOpen ? '#3b82f6' : '#334155'}`,
                       borderRadius: 4,
-                      color: isReordering ? '#475569' : (colorFilterOpen ? '#93c5fd' : '#94a3b8'),
+                      color: (isReordering || isAutoMode) ? '#475569' : (colorFilterOpen ? '#93c5fd' : '#94a3b8'),
                       fontSize: 12,
-                      cursor: isReordering ? 'default' : 'pointer'
+                      cursor: (isReordering || isAutoMode) ? 'default' : 'pointer'
                     }}
                   >
                     <span style={{
@@ -1499,27 +1537,47 @@ export default function App() {
                 )}
                 <button
                   onClick={playRandomTrack}
-                  disabled={!hasUnplayedTracks}
+                  disabled={!hasUnplayedTracks || isAutoMode}
                   title={hasUnplayedTracks ? 'Play a random track that hasn\'t played yet (Ctrl/Cmd+R)' : 'All tracks in this bank have played'}
                   style={{
                     padding: '5px 12px',
                     background: '#1e293b',
                     border: '1px solid #334155',
                     borderRadius: 4,
-                    color: hasUnplayedTracks ? '#94a3b8' : '#475569',
+                    color: (hasUnplayedTracks && !isAutoMode) ? '#94a3b8' : '#475569',
                     fontSize: 12,
-                    cursor: hasUnplayedTracks ? 'pointer' : 'default'
+                    cursor: (hasUnplayedTracks && !isAutoMode) ? 'pointer' : 'default'
                   }}
                 >
                   ▶ Random
                 </button>
                 <button
+                  onClick={toggleAutoMode}
+                  disabled={!isAutoMode && !hasUnplayedTracks}
+                  title={isAutoMode ? 'Stop auto-playing random tracks' : 'Automatically play random unplayed tracks one after another'}
+                  style={{
+                    padding: '5px 12px',
+                    background: isAutoMode ? '#15803d' : '#1e293b',
+                    border: `1px solid ${isAutoMode ? '#22c55e' : '#334155'}`,
+                    borderRadius: 4,
+                    color: isAutoMode ? '#dcfce7' : (hasUnplayedTracks ? '#94a3b8' : '#475569'),
+                    fontSize: 12,
+                    fontWeight: isAutoMode ? 600 : 400,
+                    cursor: (isAutoMode || hasUnplayedTracks) ? 'pointer' : 'default'
+                  }}
+                >
+                  {isAutoMode ? '● Auto' : '⟳ Auto'}
+                </button>
+                <button
                   onClick={() => setIsReordering((v) => {
                     const next = !v
-                    if (next) setIsAddToPlaylistMode(false)
+                    if (next) {
+                      setIsAddToPlaylistMode(false)
+                      setIsAutoMode(false)
+                    }
                     return next
                   })}
-                  disabled={!isReordering && !!colorFilter}
+                  disabled={isAutoMode || (!isReordering && !!colorFilter)}
                   title={colorFilter && !isReordering ? 'Clear the color filter to reorder tracks' : undefined}
                   style={{
                     padding: '5px 12px',
@@ -1561,15 +1619,16 @@ export default function App() {
                 <div style={{ position: 'relative' }}>
                   <button
                     onClick={() => setAddMenuOpen((v) => !v)}
+                    disabled={isAutoMode}
                     title="Add tracks"
                     style={{
                       padding: '5px 12px',
                       background: addMenuOpen ? '#1e3a5f' : '#1e293b',
                       border: `1px solid ${addMenuOpen ? '#3b82f6' : '#334155'}`,
                       borderRadius: 4,
-                      color: addMenuOpen ? '#93c5fd' : '#94a3b8',
+                      color: isAutoMode ? '#475569' : (addMenuOpen ? '#93c5fd' : '#94a3b8'),
                       fontSize: 12,
-                      cursor: 'pointer'
+                      cursor: isAutoMode ? 'default' : 'pointer'
                     }}
                   >
                     +
@@ -1664,6 +1723,38 @@ export default function App() {
             </div>
           )}
 
+          {selectedBank && isAutoMode && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '6px 16px',
+              background: '#14532d',
+              borderBottom: '1px solid #22c55e',
+              flexShrink: 0
+            }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: '#dcfce7' }}>
+                ● Auto — playing random unplayed tracks from “{selectedBank.name}”
+              </span>
+              <button
+                onClick={() => setIsAutoMode(false)}
+                style={{
+                  padding: '4px 12px',
+                  background: '#22c55e',
+                  border: '1px solid #22c55e',
+                  borderRadius: 4,
+                  color: '#052e16',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                ✓ Done
+              </button>
+            </div>
+          )}
+
           {selectedBank ? (
             <TrackGrid
               tracks={displayedTracks}
@@ -1677,6 +1768,7 @@ export default function App() {
               isMonitorMode={audio.isMonitorMode}
               isReordering={isReordering}
               isAddToPlaylistMode={isAddToPlaylistMode}
+              isAutoMode={isAutoMode}
               showTrackTooltips={showTrackTooltips}
               showPlayCounts={enablePlayCounts}
               highlightedTrackId={highlightedTrackId}

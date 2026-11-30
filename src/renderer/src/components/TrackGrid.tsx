@@ -14,6 +14,7 @@ interface Props {
   isMonitorMode: boolean
   isReordering: boolean
   isAddToPlaylistMode: boolean
+  isAutoMode: boolean
   showTrackTooltips: boolean
   showPlayCounts: boolean
   highlightedTrackId: string | null
@@ -35,7 +36,7 @@ function isAudioFile(file: File): boolean {
   return !!ext && AUDIO_EXTENSIONS.includes(ext)
 }
 
-export function TrackGrid({ tracks, playingTrackId, monitorPlayingTrackId, playStartWallTime, isPaused, playedIds, missingFileIds, loadingIds, isMonitorMode, isReordering, isAddToPlaylistMode, showTrackTooltips, showPlayCounts, highlightedTrackId, trackBankNames, isColorFiltered, colorLabelNames, onPlayTrack, onEditTrack, onDeleteTrack, onAddTracks, onAddFromLibrary, onDropFiles, onReorder, onAddToPlaylist }: Props) {
+export function TrackGrid({ tracks, playingTrackId, monitorPlayingTrackId, playStartWallTime, isPaused, playedIds, missingFileIds, loadingIds, isMonitorMode, isReordering, isAddToPlaylistMode, isAutoMode, showTrackTooltips, showPlayCounts, highlightedTrackId, trackBankNames, isColorFiltered, colorLabelNames, onPlayTrack, onEditTrack, onDeleteTrack, onAddTracks, onAddFromLibrary, onDropFiles, onReorder, onAddToPlaylist }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
   const [isFileDragOver, setIsFileDragOver] = useState(false)
@@ -367,14 +368,15 @@ export function TrackGrid({ tracks, playingTrackId, monitorPlayingTrackId, playS
               isPaused={playingTrackId === track.id && isPaused}
               isReordering={isReordering}
               isAddToPlaylistMode={isAddToPlaylistMode}
+              disabled={isAutoMode}
               showTooltip={showTrackTooltips}
               showPlayCount={showPlayCounts}
               isHighlighted={highlightedTrackId === track.id}
               bankName={trackBankNames?.get(track.id)}
               colorLabelNames={colorLabelNames}
-              onClick={isReordering ? () => {} : isAddToPlaylistMode ? () => onAddToPlaylist(track) : () => onPlayTrack(track)}
-              onEdit={(isReordering || isAddToPlaylistMode) ? () => {} : () => onEditTrack(track)}
-              onDelete={(isReordering || isAddToPlaylistMode) ? () => {} : () => onDeleteTrack(track)}
+              onClick={(isReordering || isAutoMode) ? () => {} : isAddToPlaylistMode ? () => onAddToPlaylist(track) : () => onPlayTrack(track)}
+              onEdit={(isReordering || isAddToPlaylistMode || isAutoMode) ? () => {} : () => onEditTrack(track)}
+              onDelete={(isReordering || isAddToPlaylistMode || isAutoMode) ? () => {} : () => onDeleteTrack(track)}
             />
           </div>
         ))}
