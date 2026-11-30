@@ -11,6 +11,17 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.13.0',
+    date: '2026-11-29',
+    items: [
+      'Playlists can now import an entire bank at once via the new "Add Bank" option in the playlist\'s + menu.',
+      'Added Auto mode: arm it and the soundboard automatically keeps playing random unplayed tracks from the current bank as each one finishes.',
+      'The playlist panel can now be resized by dragging its left edge; the chosen width is remembered across restarts.',
+      'Output and Monitor devices that get reassigned a new id by Windows (common with USB audio interfaces after a sleep or reboot) are now automatically re-matched instead of showing as unavailable; a warning now appears if a device truly can\'t be found.',
+      'Fixed: importing a Sports Sounds Pro .set file was silently skipping pages with a lettered id (e.g. PageB1, PageQ19) — these now import correctly, with the letter prefixed to the bank name.'
+    ]
+  },
+  {
     version: '0.12.2',
     date: '2026-10-26',
     items: [
