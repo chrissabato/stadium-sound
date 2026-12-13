@@ -11,6 +11,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.14.0',
+    date: '2026-12-13',
+    items: [
+      'OSC and the Bitfocus Companion module now report how much playtime is left on the current track, and send a one-shot notification distinguishing a manual stop from a track reaching its natural end, so other automation can react.',
+      'The monitor bus now has full OSC/Companion control and feedback: play or stop a track on monitor remotely, and see its playing/remaining-time state alongside the main bus.'
+    ]
+  },
+  {
     version: '0.13.0',
     date: '2026-11-29',
     items: [
