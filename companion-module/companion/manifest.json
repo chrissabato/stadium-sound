@@ -5,7 +5,7 @@
   "name": "Stadium Sound",
   "shortname": "Stadium Sound",
   "description": "Control Stadium Sound playback over OSC",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "repository": "git+https://github.com/chrissabato/stadium-sound.git",
   "bugs": "https://github.com/chrissabato/stadium-sound/issues",
