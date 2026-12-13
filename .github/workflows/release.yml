@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.20
+          node-version: "22.20"
       - run: npm install
       - run: npm run package
       # companion-module-build names the archive from manifest.json's own
