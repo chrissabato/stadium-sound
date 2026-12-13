@@ -10,6 +10,8 @@ module.exports = function (self) {
 		stop: { name: 'Stop immediately', options: [], callback: () => send('/stop') },
 		fade: { name: 'Stop with fade', options: [], callback: () => send('/fade') },
 		random: { name: 'Play random unplayed track', options: [], callback: () => send('/random') },
-		volume: { name: 'Set master volume', options: [{ id: 'volume', type: 'number', label: 'Volume (%)', default: 100, min: 0, max: 100 }], callback: (e) => send('/volume', [Number(e.options.volume) / 100]) }
+		volume: { name: 'Set master volume', options: [{ id: 'volume', type: 'number', label: 'Volume (%)', default: 100, min: 0, max: 100 }], callback: (e) => send('/volume', [Number(e.options.volume) / 100]) },
+		monitorPlay: { name: 'Play track on monitor bus', options: [trackOption], callback: (e) => send('/monitor/track/play', [String(e.options.trackId)]) },
+		monitorStop: { name: 'Stop monitor bus', options: [], callback: () => send('/monitor/stop') }
 	})
 }

@@ -100,6 +100,8 @@ const api: ElectronAPI = {
   network: {
     getStatus: () => ipcRenderer.invoke('network:getStatus'),
     publishState: (state) => ipcRenderer.send('network:state', state),
+    publishEvent: (payload) => ipcRenderer.send('network:event', payload),
+    publishRemaining: (payload) => ipcRenderer.send('network:remaining', payload),
     onCommand: (callback) => {
       const handler = (_: Electron.IpcRendererEvent, command: Parameters<typeof callback>[0]) => callback(command)
       ipcRenderer.on('network:command', handler)

@@ -8,17 +8,27 @@ import { createSocket, type Socket, type RemoteInfo } from 'dgram'
 // when network control stays off, which is the common case. Both are typed
 // here and loaded lazily in startInternal() instead.
 import type { WebSocketServer, WebSocket } from 'ws'
-import { encodeOsc, isAuthenticatedRequest, isControlCommand, oscCommand, parseOsc, type ControlCommand } from './controlProtocol'
+import {
+  encodeOsc, isAuthenticatedRequest, isControlCommand, oscCommand, parseOsc,
+  type ControlCommand, type PlaybackEventName
+} from './controlProtocol'
 
 export interface RemoteState {
   banks: Array<{ id: string; name: string; tracks: Array<{ id: string; title: string; artist: string; colorLabel?: string; playerNumber?: string; playerFirstName?: string; playerLastName?: string }> }>
   selectedBankId: string
   playingTrackId: string | null
+  // Seconds remaining/total for the main bus's current track — null when
+  // nothing is playing, so automation can distinguish "idle" from "0s left".
+  remainingSeconds: number | null
+  durationSeconds: number | null
   masterVolume: number
   playlists: Array<{ id: string; name: string; tracks: Array<{ id: string; title: string; artist: string }> }>
   selectedPlaylistId: string
   playingPlaylistId: string | null
   playlistIndex: number
+  monitorPlayingTrackId: string | null
+  monitorRemainingSeconds: number | null
+  monitorDurationSeconds: number | null
 }
 
 export interface NetworkControlStatus {
@@ -64,12 +74,29 @@ function localAddresses(port: number): string[] {
   return result
 }
 
+// -1 is the "nothing playing / unknown" sentinel for the remaining/duration
+// floats — OSC 1.0 has no null, and every other numeric state field here is
+// already a plain float.
+function timingPackets(
+  remainingSeconds: number | null, durationSeconds: number | null,
+  monitorRemainingSeconds: number | null, monitorDurationSeconds: number | null
+): Buffer[] {
+  return [
+    encodeOsc('/stadium-sound/state/remaining', [remainingSeconds ?? -1]),
+    encodeOsc('/stadium-sound/state/duration', [durationSeconds ?? -1]),
+    encodeOsc('/stadium-sound/monitor/state/remaining', [monitorRemainingSeconds ?? -1]),
+    encodeOsc('/stadium-sound/monitor/state/duration', [monitorDurationSeconds ?? -1])
+  ]
+}
+
 function statePackets(): Buffer[] {
   if (!currentState) return []
   return [
     encodeOsc('/stadium-sound/state/playing', [currentState.playingTrackId ?? '']),
     encodeOsc('/stadium-sound/state/bank', [currentState.selectedBankId]),
-    encodeOsc('/stadium-sound/state/volume', [currentState.masterVolume])
+    encodeOsc('/stadium-sound/state/volume', [currentState.masterVolume]),
+    encodeOsc('/stadium-sound/monitor/state/playing', [currentState.monitorPlayingTrackId ?? '']),
+    ...timingPackets(currentState.remainingSeconds, currentState.durationSeconds, currentState.monitorRemainingSeconds, currentState.monitorDurationSeconds)
   ]
 }
 
@@ -83,6 +110,39 @@ function broadcastState(): void {
   const payload = JSON.stringify({ type: 'state', state: currentState })
   for (const client of wss?.clients ?? []) if (client.readyState === 1) client.send(payload)
   for (const peer of oscPeers.values()) sendStateToPeer(peer)
+}
+
+// One-shot notification, distinct from the continuous state above: fired
+// exactly once when a bus's playback actually halts, tagged with *why* so
+// follow-on automation can tell an operator-initiated stop (or a fade
+// completing) apart from a track reaching its own end naturally.
+export function notifyPlaybackEvent(bus: 'main' | 'monitor', event: PlaybackEventName, trackId: string): void {
+  pruneStalePeers()
+  const address = bus === 'main' ? `/stadium-sound/state/${event}` : `/stadium-sound/monitor/state/${event}`
+  const packet = encodeOsc(address, [trackId])
+  for (const peer of oscPeers.values()) udp?.send(packet, peer.port, peer.address)
+  const payload = JSON.stringify({ type: 'event', bus, event, trackId })
+  for (const client of wss?.clients ?? []) if (client.readyState === 1) client.send(payload)
+}
+
+// The per-second countdown push. Deliberately lighter than broadcastState:
+// it only updates currentState's timing fields (so a later full broadcast,
+// or the /api/state poll, stays accurate) and sends just the four timing OSC
+// packets plus a small 'remaining' WS message — never the full banks/playlists
+// catalog, and never a 'state' message, so the web remote (which does a full
+// DOM rebuild on every 'state' message) isn't forced to re-render every
+// second while something is merely playing out.
+export function updateRemainingTime(
+  remainingSeconds: number | null, durationSeconds: number | null,
+  monitorRemainingSeconds: number | null, monitorDurationSeconds: number | null
+): void {
+  if (!currentState) return
+  currentState = { ...currentState, remainingSeconds, durationSeconds, monitorRemainingSeconds, monitorDurationSeconds }
+  pruneStalePeers()
+  const packets = timingPackets(remainingSeconds, durationSeconds, monitorRemainingSeconds, monitorDurationSeconds)
+  for (const peer of oscPeers.values()) for (const packet of packets) udp?.send(packet, peer.port, peer.address)
+  const payload = JSON.stringify({ type: 'remaining', remainingSeconds, durationSeconds, monitorRemainingSeconds, monitorDurationSeconds })
+  for (const client of wss?.clients ?? []) if (client.readyState === 1) client.send(payload)
 }
 
 function requestIsAuthenticated(req: { url?: string; headers: { host?: string } }): boolean {

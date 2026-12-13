@@ -4,7 +4,8 @@
   "main": "src/main.js",
   "scripts": {
     "package": "companion-module-build",
-    "check": "node --check src/main.js && node --check src/actions.js && node --check src/feedbacks.js && node --check src/osc.js && companion-module-build"
+    "test": "node --test test/*.test.js",
+    "check": "node --check src/main.js && node --check src/actions.js && node --check src/feedbacks.js && node --check src/osc.js && npm test && companion-module-build"
   },
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/chrissabato/stadium-sound.git" },

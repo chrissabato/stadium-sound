@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { encodeOsc, isAuthenticatedRequest, isControlCommand, oscCommand, parseOsc } from '../src/main/controlProtocol.ts'
+import { encodeOsc, isAuthenticatedRequest, isControlCommand, isPlaybackEventPayload, isRemainingTimePayload, oscCommand, parseOsc } from '../src/main/controlProtocol.ts'
 
 test('OSC packets round-trip supported values', () => {
   const packet = encodeOsc('/stadium-sound/test', ['track-1', 4, 0.75])
@@ -27,6 +27,33 @@ test('OSC command parsing covers playlist addresses', () => {
   assert.deepEqual(oscCommand('/stadium-sound/playlist/shuffle', []), { type: 'playlistShuffle' })
 })
 
+test('OSC command parsing covers monitor-bus addresses', () => {
+  assert.deepEqual(oscCommand('/stadium-sound/monitor/track/play', ['track-1']), { type: 'monitorPlay', trackId: 'track-1' })
+  assert.equal(oscCommand('/stadium-sound/monitor/track/play', ['']), null)
+  assert.deepEqual(oscCommand('/stadium-sound/monitor/stop', []), { type: 'monitorStop' })
+})
+
+test('playback event payload validation accepts only the documented shape', () => {
+  assert.equal(isPlaybackEventPayload({ bus: 'main', event: 'ended', trackId: 'track-1' }), true)
+  assert.equal(isPlaybackEventPayload({ bus: 'monitor', event: 'stopped', trackId: 'track-1' }), true)
+  assert.equal(isPlaybackEventPayload({ bus: 'offstage', event: 'ended', trackId: 'track-1' }), false)
+  assert.equal(isPlaybackEventPayload({ bus: 'main', event: 'paused', trackId: 'track-1' }), false)
+  assert.equal(isPlaybackEventPayload({ bus: 'main', event: 'ended', trackId: '' }), false)
+  assert.equal(isPlaybackEventPayload(undefined), false)
+})
+
+test('remaining-time payload validation accepts null or finite numbers only', () => {
+  const valid = { remainingSeconds: 4.5, durationSeconds: 6, monitorRemainingSeconds: null, monitorDurationSeconds: null }
+  assert.equal(isRemainingTimePayload(valid), true)
+  assert.equal(isRemainingTimePayload({ remainingSeconds: null, durationSeconds: null, monitorRemainingSeconds: null, monitorDurationSeconds: null }), true)
+  assert.equal(isRemainingTimePayload({ ...valid, remainingSeconds: Number.NaN }), false)
+  assert.equal(isRemainingTimePayload({ ...valid, remainingSeconds: Infinity }), false)
+  assert.equal(isRemainingTimePayload({ ...valid, remainingSeconds: undefined }), false)
+  assert.equal(isRemainingTimePayload({ ...valid, durationSeconds: '6' }), false)
+  assert.equal(isRemainingTimePayload(undefined), false)
+  assert.equal(isRemainingTimePayload({}), false)
+})
+
 test('runtime command validation covers every supported shape', () => {
   assert.equal(isControlCommand({ type: 'stop' }), true)
   assert.equal(isControlCommand({ type: 'play', trackId: 'abc' }), true)
@@ -40,6 +67,9 @@ test('runtime command validation covers every supported shape', () => {
   assert.equal(isControlCommand({ type: 'playlistStop' }), true)
   assert.equal(isControlCommand({ type: 'playlistSkip' }), true)
   assert.equal(isControlCommand({ type: 'playlistShuffle' }), true)
+  assert.equal(isControlCommand({ type: 'monitorPlay', trackId: 'abc' }), true)
+  assert.equal(isControlCommand({ type: 'monitorPlay', trackId: '' }), false)
+  assert.equal(isControlCommand({ type: 'monitorStop' }), true)
 })
 
 test('remote authentication requires both token and same-host WebSocket origin', () => {

@@ -5,7 +5,8 @@ import { readFileSync, writeFileSync } from 'fs'
 import { loadEventSet, saveEventSet, eventSetExists } from './eventSetStore'
 import { loadBankFile, saveBankFile } from './bankStore'
 import { loadSettings, addRecentFile, clearRecentFiles, saveAudioDevices, saveShowTrackTooltips, saveShowPlayedIndicator, saveShowMeters, saveNetworkControl, saveUiZoom, saveNormalizeTargetLufs, saveLastSeenChangelogVersion, saveTelemetryOptOut, saveEnableColorLabels, saveEnablePlayCounts, saveSpacebarAction, saveEscapeAction, saveTalkDuckLevel, savePlaylistPanelWidth } from './settingsStore'
-import { getNetworkControlStatus, startNetworkControl, stopNetworkControl, updateRemoteState } from './networkControl'
+import { getNetworkControlStatus, startNetworkControl, stopNetworkControl, updateRemoteState, notifyPlaybackEvent, updateRemainingTime } from './networkControl'
+import { isPlaybackEventPayload, isRemainingTimePayload } from './controlProtocol'
 import { buildMenu } from './menu'
 import { parseSspSet } from './sspImporter'
 import { AUDIO_EXTENSIONS, getAudioMetadata, scanFolder } from './libraryScanner'
@@ -183,6 +184,14 @@ export function registerIpcHandlers(): void {
   })
   ipcMain.handle('network:getStatus', () => getNetworkControlStatus())
   ipcMain.on('network:state', (_event, state) => updateRemoteState(state))
+  ipcMain.on('network:event', (_event, payload) => {
+    if (isPlaybackEventPayload(payload)) notifyPlaybackEvent(payload.bus, payload.event, payload.trackId)
+  })
+  ipcMain.on('network:remaining', (_event, payload) => {
+    if (isRemainingTimePayload(payload)) {
+      updateRemainingTime(payload.remainingSeconds, payload.durationSeconds, payload.monitorRemainingSeconds, payload.monitorDurationSeconds)
+    }
+  })
 
   // Records which release's What's New the user has seen, so the dialog only
   // auto-opens once per update.

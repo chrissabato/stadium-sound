@@ -47,8 +47,15 @@ OSC listens on UDP port `9000` by default. Messages use the following addresses:
 | `/stadium-sound/fade` | none | Stop using the configured fade |
 | `/stadium-sound/random` | none | Play a random unplayed track |
 | `/stadium-sound/volume` | float `0…1` | Set master volume |
+| `/stadium-sound/playlist/select` | string ID/name or int (1-based) | Select a playlist |
+| `/stadium-sound/playlist/play` | none | Play the selected playlist |
+| `/stadium-sound/playlist/stop` | none | Stop/pause the selected playlist |
+| `/stadium-sound/playlist/skip` | none | Skip to the next playlist track |
+| `/stadium-sound/playlist/shuffle` | none | Shuffle the selected playlist's remaining tracks |
+| `/stadium-sound/monitor/track/play` | string track ID | Play/restart a track on the monitor bus |
+| `/stadium-sound/monitor/stop` | none | Stop the monitor bus immediately |
 
-Stadium Sound sends `/stadium-sound/state/playing`, `/state/bank`, and `/state/volume` feedback immediately after an OSC client sends `/stadium-sound/state/subscribe`, then after each state change. The Bitfocus Companion module source is in [`companion-module`](companion-module); package it and install the resulting module archive as a developer module in Companion. Configure it with the IP, both ports, and the `token` value from the pairing URL; it discovers banks/tracks and monitors connection health automatically.
+Stadium Sound sends `/stadium-sound/state/playing`, `/state/bank`, `/state/volume`, `/state/remaining` (seconds left on the main bus, `-1` when idle), and `/state/duration` feedback immediately after an OSC client sends `/stadium-sound/state/subscribe`, then after each state change — the monitor bus mirrors the same state under `/stadium-sound/monitor/state/...`. It also sends a one-shot `/stadium-sound/state/stopped` or `/stadium-sound/state/ended` (string track ID; `/monitor/state/...` for the monitor bus) the moment a bus actually goes idle, distinguishing a manual/programmatic stop (including a fade completing) from a track reaching its own end naturally, so follow-on automation can tell the two apart. The Bitfocus Companion module source is in [`companion-module`](companion-module); package it and install the resulting module archive as a developer module in Companion. Configure it with the IP, both ports, and the `token` value from the pairing URL; it discovers banks/tracks and monitors connection health automatically, and exposes the remaining-time/stop/end feedback as Companion variables and feedbacks for Triggers to act on.
 
 ## Privacy
 

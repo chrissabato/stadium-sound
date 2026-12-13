@@ -43,6 +43,21 @@ export type NetworkCommand =
   | { type: 'volume'; value: number }
   | { type: 'selectPlaylist'; playlist: string | number }
   | { type: 'playlistPlay' | 'playlistStop' | 'playlistSkip' | 'playlistShuffle' }
+  | { type: 'monitorPlay'; trackId: string }
+  | { type: 'monitorStop' }
+
+export interface NetworkPlaybackEventPayload {
+  bus: 'main' | 'monitor'
+  event: 'stopped' | 'ended'
+  trackId: string
+}
+
+export interface NetworkRemainingTimePayload {
+  remainingSeconds: number | null
+  durationSeconds: number | null
+  monitorRemainingSeconds: number | null
+  monitorDurationSeconds: number | null
+}
 
 export interface EventSetOpenResult {
   config: AppConfig
@@ -138,6 +153,8 @@ export interface ElectronAPI {
   network: {
     getStatus: () => Promise<NetworkControlStatus>
     publishState: (state: unknown) => void
+    publishEvent: (payload: NetworkPlaybackEventPayload) => void
+    publishRemaining: (payload: NetworkRemainingTimePayload) => void
     onCommand: (callback: (command: NetworkCommand) => void) => () => void
     onStatus: (callback: (status: NetworkControlStatus) => void) => () => void
   }

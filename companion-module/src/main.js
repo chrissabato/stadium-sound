@@ -4,8 +4,57 @@ const { encode, decode } = require('./osc')
 const updateActions = require('./actions')
 const updateFeedbacks = require('./feedbacks')
 
+// -1 is the wire sentinel for "idle/unknown"; a malformed packet with no
+// args would otherwise set state to `undefined` (packet.args[0] < 0 is false
+// for undefined too), which isn't the same "nothing playing" null the
+// remainingBelow/monitorRemainingBelow feedbacks check for.
+function positiveNumberOrNull(value) {
+	return typeof value === 'number' && value >= 0 ? value : null
+}
+
 class StadiumSoundInstance extends InstanceBase {
-	async init(config) { this.config = config; this.state = { playing: '', bank: '', volume: 1 }; this.catalog = { banks: [] }; this.openSocket(); updateActions(this); updateFeedbacks(this) }
+	async init(config) {
+		this.config = config
+		this.state = {
+			playing: '', bank: '', volume: 1, remaining: null, duration: null,
+			monitorPlaying: '', monitorRemaining: null, monitorDuration: null,
+			lastEventBus: '', lastEventType: '', lastEventTrackId: '', lastEventSeq: 0
+		}
+		this.catalog = { banks: [] }
+		this.setVariableDefinitions({
+			remaining: { name: 'Main bus: seconds remaining' },
+			duration: { name: 'Main bus: current track duration' },
+			monitor_playing: { name: 'Monitor bus: playing track id' },
+			monitor_remaining: { name: 'Monitor bus: seconds remaining' },
+			monitor_duration: { name: 'Monitor bus: current track duration' },
+			// last_event_seq increments on every stop/end notification (even a
+			// repeat of the same track/bus/type) — the one to point a
+			// Companion Trigger's "variable changed" condition at, since the
+			// other three can repeat the same value across two different events.
+			last_event_bus: { name: 'Last stop/end event: bus' },
+			last_event_type: { name: 'Last stop/end event: stopped or ended' },
+			last_event_track_id: { name: 'Last stop/end event: track id' },
+			last_event_seq: { name: 'Last stop/end event: change counter' }
+		})
+		this.pushVariables()
+		this.openSocket()
+		updateActions(this)
+		updateFeedbacks(this)
+	}
+	pushVariables() {
+		this.setVariableValues({
+			remaining: this.state.remaining, duration: this.state.duration,
+			monitor_playing: this.state.monitorPlaying, monitor_remaining: this.state.monitorRemaining, monitor_duration: this.state.monitorDuration,
+			last_event_bus: this.state.lastEventBus, last_event_type: this.state.lastEventType,
+			last_event_track_id: this.state.lastEventTrackId, last_event_seq: this.state.lastEventSeq
+		})
+	}
+	recordEvent(bus, type, trackId) {
+		this.state.lastEventBus = bus
+		this.state.lastEventType = type
+		this.state.lastEventTrackId = trackId || ''
+		this.state.lastEventSeq += 1
+	}
 	async destroy() { clearInterval(this.pollTimer); this.socket?.close(); this.socket = null }
 	async configUpdated(config) { this.config = config; clearInterval(this.pollTimer); this.socket?.close(); this.openSocket() }
 	getConfigFields() { return [
@@ -21,9 +70,20 @@ class StadiumSoundInstance extends InstanceBase {
 		this.socket.on('message', (message) => {
 			const packet = decode(message); if (!packet) return
 			if (packet.address === '/stadium-sound/state/playing') this.state.playing = packet.args[0] || ''
-			if (packet.address === '/stadium-sound/state/bank') this.state.bank = packet.args[0] || ''
-			if (packet.address === '/stadium-sound/state/volume') this.state.volume = packet.args[0]
-			this.checkFeedbacks('playing', 'bank')
+			else if (packet.address === '/stadium-sound/state/bank') this.state.bank = packet.args[0] || ''
+			else if (packet.address === '/stadium-sound/state/volume') this.state.volume = packet.args[0]
+			else if (packet.address === '/stadium-sound/state/remaining') this.state.remaining = positiveNumberOrNull(packet.args[0])
+			else if (packet.address === '/stadium-sound/state/duration') this.state.duration = positiveNumberOrNull(packet.args[0])
+			else if (packet.address === '/stadium-sound/monitor/state/playing') this.state.monitorPlaying = packet.args[0] || ''
+			else if (packet.address === '/stadium-sound/monitor/state/remaining') this.state.monitorRemaining = positiveNumberOrNull(packet.args[0])
+			else if (packet.address === '/stadium-sound/monitor/state/duration') this.state.monitorDuration = positiveNumberOrNull(packet.args[0])
+			else if (packet.address === '/stadium-sound/state/stopped') this.recordEvent('main', 'stopped', packet.args[0])
+			else if (packet.address === '/stadium-sound/state/ended') this.recordEvent('main', 'ended', packet.args[0])
+			else if (packet.address === '/stadium-sound/monitor/state/stopped') this.recordEvent('monitor', 'stopped', packet.args[0])
+			else if (packet.address === '/stadium-sound/monitor/state/ended') this.recordEvent('monitor', 'ended', packet.args[0])
+			else return
+			this.pushVariables()
+			this.checkAllFeedbacks()
 		})
 		this.socket.bind(0, () => {
 			this.refreshState()
@@ -41,9 +101,15 @@ class StadiumSoundInstance extends InstanceBase {
 			this.state.playing = state.playingTrackId || ''
 			this.state.bank = state.selectedBankId || ''
 			this.state.volume = state.masterVolume
+			this.state.remaining = state.remainingSeconds ?? null
+			this.state.duration = state.durationSeconds ?? null
+			this.state.monitorPlaying = state.monitorPlayingTrackId || ''
+			this.state.monitorRemaining = state.monitorRemainingSeconds ?? null
+			this.state.monitorDuration = state.monitorDurationSeconds ?? null
 			const signature = JSON.stringify(state.banks || [])
 			if (signature !== this.catalogSignature) { this.catalogSignature = signature; this.catalog = { banks: state.banks || [] }; updateActions(this) }
-			this.checkFeedbacks('playing', 'bank')
+			this.pushVariables()
+			this.checkAllFeedbacks()
 			this.updateStatus(InstanceStatus.Ok)
 		} catch (error) {
 			this.updateStatus(InstanceStatus.ConnectionFailure, `No authenticated response: ${error.message}`)

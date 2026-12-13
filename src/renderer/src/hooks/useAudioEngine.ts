@@ -219,10 +219,15 @@ interface PlaybackSnapshot {
   // own separate "time spent paused" bookkeeping downstream.
   pauseWallTime: number | null
   pauseCtxTime: number | null
+  // The played range's length (outPoint - inPoint) as resolved when this
+  // play started — exposed so a remaining-time readout can be derived
+  // without re-resolving the track (which may have since changed or been
+  // removed) from an id.
+  durationSeconds: number | null
 }
 
 const EMPTY_PLAYBACK: PlaybackSnapshot = {
-  id: null, ctxTime: null, wallTime: null, paused: false, pauseWallTime: null, pauseCtxTime: null
+  id: null, ctxTime: null, wallTime: null, paused: false, pauseWallTime: null, pauseCtxTime: null, durationSeconds: null
 }
 
 interface AudioEngine {
@@ -254,10 +259,17 @@ interface AudioEngine {
   audioCtx: AudioContext | null
   playStartCtxTime: number | null
   playStartWallTime: number | null
+  // The ctxTime the bus was paused at — exact, unlike re-deriving "elapsed at
+  // pause" from a periodic tick, which can lag the real pause moment by up
+  // to a full tick interval.
+  pauseCtxTime: number | null
+  durationSeconds: number | null
   monitorPlayingTrackId: string | null
   monitorAudioCtx: AudioContext | null
   monitorPlayStartCtxTime: number | null
   monitorPlayStartWallTime: number | null
+  monitorPauseCtxTime: number | null
+  monitorDurationSeconds: number | null
 }
 
 function toMediaUrl(filePath: string): string {
@@ -283,11 +295,27 @@ export function applySinkId(ctx: AudioContext, deviceId: string) {
     .catch(() => {})
 }
 
-export function useAudioEngine(): AudioEngine {
+// onPlaybackEnd fires exactly once per bus each time it actually goes idle,
+// tagged with *why* (a manual/programmatic stop, including a fade reaching
+// zero, vs. the track reaching its own natural end) — distinct from the
+// playingTrackId-became-null transition callers already watch, which can't
+// tell those apart. Read via a ref kept current every render (not an effect
+// dependency) so callers can pass a fresh inline closure each render.
+export function useAudioEngine(onPlaybackEnd?: (bus: AudioBus, event: 'stopped' | 'ended', trackId: string) => void): AudioEngine {
+  const onPlaybackEndRef = useRef(onPlaybackEnd)
+  onPlaybackEndRef.current = onPlaybackEnd
+
   const mainRef = useRef<BusState>(newBusState())
   const monitorRef = useRef<BusState>(newBusState())
   function busState(bus: AudioBus): BusState {
     return bus === 'main' ? mainRef.current : monitorRef.current
+  }
+
+  // Must be called before setPlayingState(bus, null, ...) clears playingId —
+  // it reads the track that's about to stop off the bus state.
+  function signalPlaybackEnd(bus: AudioBus, event: 'stopped' | 'ended') {
+    const trackId = busState(bus).playingId
+    if (trackId) onPlaybackEndRef.current?.(bus, event, trackId)
   }
 
   // Decoded buffers are keyed by file path (not track id) so the same file
@@ -317,14 +345,14 @@ export function useAudioEngine(): AudioEngine {
   const [mainPlayback, setMainPlayback] = useState<PlaybackSnapshot>(EMPTY_PLAYBACK)
   const [monitorPlayback, setMonitorPlayback] = useState<PlaybackSnapshot>(EMPTY_PLAYBACK)
 
-  function setPlayingState(bus: AudioBus, id: string | null, filePath: string | null = null, ctx?: AudioContext) {
+  function setPlayingState(bus: AudioBus, id: string | null, filePath: string | null = null, ctx?: AudioContext, durationSeconds: number | null = null) {
     const state = busState(bus)
     state.playingId = id
     state.playingFilePath = filePath
     const setter = bus === 'main' ? setMainPlayback : setMonitorPlayback
     setter(id === null ? EMPTY_PLAYBACK : {
       id, ctxTime: ctx!.currentTime, wallTime: Date.now(),
-      paused: false, pauseWallTime: null, pauseCtxTime: null
+      paused: false, pauseWallTime: null, pauseCtxTime: null, durationSeconds
     })
   }
 
@@ -526,6 +554,7 @@ export function useAudioEngine(): AudioEngine {
         try { state.fadingTrackGain?.disconnect() } catch { /* already disconnected */ }
         state.fadingTrackGain = null
         state.fadeOutTimer = null
+        signalPlaybackEnd(bus, 'stopped')
         setPlayingState(bus, null)
       }, fadeOut * 1000 + 50)
       // playingId stays set — UI reflects "still stopping"
@@ -534,6 +563,7 @@ export function useAudioEngine(): AudioEngine {
       try { state.activeTrackGain?.disconnect() } catch { /* already disconnected */ }
       state.activeHandle = null
       state.activeTrackGain = null
+      signalPlaybackEnd(bus, 'stopped')
       setPlayingState(bus, null)
     }
   }
@@ -563,7 +593,7 @@ export function useAudioEngine(): AudioEngine {
       const wallGap = prev.pauseWallTime === null ? 0 : Date.now() - prev.pauseWallTime
       const ctxGap = prev.pauseCtxTime === null || !state.ctx ? 0 : state.ctx.currentTime - prev.pauseCtxTime
       return {
-        id: prev.id, ctxTime: prev.ctxTime + ctxGap, wallTime: prev.wallTime + wallGap,
+        ...prev, ctxTime: prev.ctxTime + ctxGap, wallTime: prev.wallTime + wallGap,
         paused: false, pauseWallTime: null, pauseCtxTime: null
       }
     })
@@ -586,6 +616,7 @@ export function useAudioEngine(): AudioEngine {
       // Toggle off: if already fading, cancel and stop immediately
       if (state.fadingHandle) {
         cancelFadeTimer(bus)
+        signalPlaybackEnd(bus, 'stopped')
         setPlayingState(bus, null)
         return
       }
@@ -600,6 +631,12 @@ export function useAudioEngine(): AudioEngine {
     // current playback so a broken button can't silence live audio.
     if (!buffer && !filePath) return
 
+    // Resolved per branch below, since an unprobed/zero track duration (fresh
+    // imports: see App.tsx's reprobeTrackDuration) makes outPoint fall back to
+    // 0 — that must read as "unknown," not "0 seconds," or a 0s duration
+    // broadcasts a remaining-time of 0 immediately and falsely trips a
+    // Companion "time remaining below N" feedback the instant playback starts.
+    let durationSeconds: number | null = null
     const { fadeIn, crossFade } = fadeSettingsRef.current
 
     // Any in-progress fade-out is superseded by the new track
@@ -651,10 +688,18 @@ export function useAudioEngine(): AudioEngine {
     if (ctx.state === 'suspended') ctx.resume()
 
     let handle: PlaybackHandle
-    const finish = () => {
+    // Default reason is 'ended': every call site below reaches finish()
+    // because playback actually ran out (onended, or the streaming
+    // watchdog hitting the out point) except the media error handler,
+    // which passes 'stopped' explicitly. The `state.activeHandle === handle`
+    // guard is what keeps this from firing for a track that was superseded
+    // or manually stopped elsewhere — those paths null activeHandle (or
+    // reassign it to a new track) before this fires, so the check fails.
+    const finish = (reason: 'ended' | 'stopped' = 'ended') => {
       if (state.activeHandle === handle) {
         state.activeHandle = null
         state.activeTrackGain = null
+        signalPlaybackEnd(bus, reason)
         setPlayingState(bus, null)
       }
     }
@@ -667,6 +712,8 @@ export function useAudioEngine(): AudioEngine {
       // played (elapsed); "resume" starts a brand-new node at that offset.
       const clipStart = Math.max(0, Math.min(inPoint, buffer.duration))
       const clipDur = Math.max(0, Math.min(outPoint, buffer.duration) - clipStart)
+      const resolvedDuration = clipDur > 0 ? clipDur : Math.max(0, buffer.duration - clipStart)
+      durationSeconds = resolvedDuration > 0 ? resolvedDuration : null
 
       let source: AudioBufferSourceNode
       let elapsed = 0
@@ -679,7 +726,7 @@ export function useAudioEngine(): AudioEngine {
         const remaining = clipDur > 0 ? Math.max(0, clipDur - fromOffset) : undefined
         source.start(0, clipStart + fromOffset, remaining)
         segmentStartCtxTime = ctx.currentTime
-        source.onended = finish
+        source.onended = () => finish()
       }
 
       startSegment(0)
@@ -700,6 +747,8 @@ export function useAudioEngine(): AudioEngine {
       // the normal path for full songs (which are never pre-decoded); for
       // short clips the caller kicks off a background decode so the *next*
       // play uses the sample-accurate buffer path.
+      durationSeconds = outPoint > inPoint ? outPoint - inPoint : null
+
       const el = new Audio()
       el.preload = 'auto'
       el.src = toMediaUrl(filePath)
@@ -743,14 +792,14 @@ export function useAudioEngine(): AudioEngine {
           networkState: el.networkState, readyState: el.readyState
         })
         handle.stop()
-        finish()
+        finish('stopped')
       }
       el.play().catch((err) => console.error('[audio] el.play() rejected', { filePath, bus, err }))
     }
 
     state.activeHandle = handle
     state.activeTrackGain = trackGain
-    setPlayingState(bus, id, filePath, ctx)
+    setPlayingState(bus, id, filePath, ctx, durationSeconds)
   }, [])
 
   const setMasterVolume = useCallback((vol: number) => {
@@ -847,9 +896,13 @@ export function useAudioEngine(): AudioEngine {
     audioCtx: mainRef.current.ctx,
     playStartCtxTime: mainPlayback.ctxTime,
     playStartWallTime: mainPlayback.wallTime,
+    pauseCtxTime: mainPlayback.pauseCtxTime,
+    durationSeconds: mainPlayback.durationSeconds,
     monitorPlayingTrackId: monitorPlayback.id,
     monitorAudioCtx: monitorRef.current.ctx,
     monitorPlayStartCtxTime: monitorPlayback.ctxTime,
-    monitorPlayStartWallTime: monitorPlayback.wallTime
+    monitorPlayStartWallTime: monitorPlayback.wallTime,
+    monitorPauseCtxTime: monitorPlayback.pauseCtxTime,
+    monitorDurationSeconds: monitorPlayback.durationSeconds
   }
 }

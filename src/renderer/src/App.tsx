@@ -79,6 +79,25 @@ type DecodeRange = {
   outPoint?: number
 }
 
+// Mirrors NowPlayingBar's progress math, but for the network broadcast rather
+// than a per-frame rAF loop. While paused, ctx.currentTime keeps advancing
+// even though playback doesn't — useAudioEngine already records the exact
+// ctxTime a bus was paused at (pauseCtxTime), so using that instead of the
+// live clock gives the exact pause position rather than one stale by up to a
+// tick interval.
+function remainingSecondsFor(
+  ctx: AudioContext | null,
+  startCtxTime: number | null,
+  pauseCtxTime: number | null,
+  duration: number | null,
+  paused: boolean
+): number | null {
+  if (duration === null || !ctx || startCtxTime === null) return null
+  const now = paused && pauseCtxTime !== null ? pauseCtxTime : ctx.currentTime
+  const elapsed = Math.min(Math.max(0, now - startCtxTime), duration)
+  return Math.max(0, duration - elapsed)
+}
+
 // Runs `tasks` with at most `limit` in flight at once. Keeping background
 // buffer pre-loads capped (rather than firing all of them at once) leaves
 // decode capacity free so an on-demand click for a not-yet-started track
@@ -96,7 +115,9 @@ async function runWithConcurrency(tasks: (() => Promise<unknown>)[], limit: numb
 
 export default function App() {
   const { config, currentFilePath, updateConfig, loaded, audioDevices, setAudioDevices, showTrackTooltips, setShowTrackTooltips, showPlayedIndicator, setShowPlayedIndicator, showMeters, setShowMeters, networkControl, networkStatus, setNetworkControl, uiZoom, setUiZoom, normalizeTargetLufs, setNormalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, setTelemetryOptOut, colorLabelNames, setColorLabelNames, enableColorLabels, setEnableColorLabels, enablePlayCounts, setEnablePlayCounts, spacebarAction, setSpacebarAction, escapeAction, setEscapeAction, talkDuckLevel, setTalkDuckLevel, playlistPanelWidth, setPlaylistPanelWidth, folderImportProgress } = useConfig()
-  const audio = useAudioEngine()
+  const audio = useAudioEngine((bus, event, trackId) => {
+    if (networkControl.enabled) window.electronAPI.network.publishEvent({ bus, event, trackId })
+  })
   const libraries = useLibraries()
   const [editingTrack, setEditingTrack] = useState<Track | null>(null)
   const [nowPlayingTrack, setNowPlayingTrack] = useState<Track | null>(null)
@@ -1351,6 +1372,18 @@ export default function App() {
           playTrackForce(track)
         }
       }
+    } else if (command.type === 'monitorPlay') {
+      const track = config.banks.flatMap((bank) => bank.tracks).find((candidate) => candidate.id === command.trackId)
+      if (track) {
+        if (audio.monitorPlayingTrackId === track.id) audio.stopMonitor()
+        else playTrackForce(track, 'monitor')
+      }
+    } else if (command.type === 'monitorStop') {
+      // Immediate, matching /stadium-sound/stop → stopAll()'s use of
+      // stopImmediate() below and the documented "stop immediately" behavior
+      // — unlike the toggle-off above, this is an explicit stop command, not
+      // a re-click of the same track.
+      audio.stopMonitorImmediate()
     } else if (command.type === 'selectPlaylist') {
       const playlists = config.playlists ?? []
       const playlist = typeof command.playlist === 'number'
@@ -1370,6 +1403,33 @@ export default function App() {
 
   useEffect(() => window.electronAPI.network.onCommand((command) => latestCommandHandlerRef.current(command)), [])
 
+  // Ticks once a second, only while a bus is actually audible (playing and
+  // not paused), to push the live countdown — deliberately NOT React state:
+  // bumping state here would re-render all of App, remap the whole
+  // banks/playlists catalog, and force a full state rebroadcast (OSC +
+  // WebSocket) every second purely to move a number. publishRemaining is a
+  // separate, lightweight IPC call that only updates the timing fields —
+  // see its doc comment in networkControl.ts.
+  useEffect(() => {
+    if (!networkControl.enabled) return
+    const mainActive = !!audio.playingTrackId && !audio.isPaused
+    const monitorActive = !!audio.monitorPlayingTrackId && !audio.isMonitorPaused
+    if (!mainActive && !monitorActive) return
+    const id = setInterval(() => {
+      window.electronAPI.network.publishRemaining({
+        remainingSeconds: remainingSecondsFor(audio.audioCtx, audio.playStartCtxTime, audio.pauseCtxTime, audio.durationSeconds, audio.isPaused),
+        durationSeconds: audio.durationSeconds,
+        monitorRemainingSeconds: remainingSecondsFor(audio.monitorAudioCtx, audio.monitorPlayStartCtxTime, audio.monitorPauseCtxTime, audio.monitorDurationSeconds, audio.isMonitorPaused),
+        monitorDurationSeconds: audio.monitorDurationSeconds
+      })
+    }, 1000)
+    return () => clearInterval(id)
+  }, [
+    networkControl.enabled, audio.playingTrackId, audio.monitorPlayingTrackId, audio.isPaused, audio.isMonitorPaused,
+    audio.playStartCtxTime, audio.pauseCtxTime, audio.durationSeconds,
+    audio.monitorPlayStartCtxTime, audio.monitorPauseCtxTime, audio.monitorDurationSeconds
+  ])
+
   useEffect(() => {
     if (!loaded || !networkControl.enabled) return
     window.electronAPI.network.publishState({
@@ -1381,6 +1441,8 @@ export default function App() {
       })),
       selectedBankId: config.selectedBankId,
       playingTrackId: audio.playingTrackId,
+      remainingSeconds: remainingSecondsFor(audio.audioCtx, audio.playStartCtxTime, audio.pauseCtxTime, audio.durationSeconds, audio.isPaused),
+      durationSeconds: audio.durationSeconds,
       masterVolume: config.masterVolume,
       playlists: (config.playlists ?? []).map((playlist) => ({
         id: playlist.id,
@@ -1389,9 +1451,17 @@ export default function App() {
       })),
       selectedPlaylistId: config.selectedPlaylistId ?? '',
       playingPlaylistId,
-      playlistIndex
+      playlistIndex,
+      monitorPlayingTrackId: audio.monitorPlayingTrackId,
+      monitorRemainingSeconds: remainingSecondsFor(audio.monitorAudioCtx, audio.monitorPlayStartCtxTime, audio.monitorPauseCtxTime, audio.monitorDurationSeconds, audio.isMonitorPaused),
+      monitorDurationSeconds: audio.monitorDurationSeconds
     })
-  }, [loaded, networkControl.enabled, config.banks, config.selectedBankId, config.masterVolume, audio.playingTrackId, config.playlists, config.selectedPlaylistId, playingPlaylistId, playlistIndex])
+  }, [
+    loaded, networkControl.enabled, config.banks, config.selectedBankId, config.masterVolume,
+    audio.playingTrackId, audio.monitorPlayingTrackId, audio.isPaused, audio.isMonitorPaused,
+    audio.playStartCtxTime, audio.durationSeconds, audio.monitorPlayStartCtxTime, audio.monitorDurationSeconds,
+    config.playlists, config.selectedPlaylistId, playingPlaylistId, playlistIndex
+  ])
 
   // Only the (fast) config read gates first paint — audio is never a startup
   // blocker: songs stream on demand and short clips warm in the background.
