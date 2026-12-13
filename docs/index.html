@@ -387,6 +387,12 @@
 
     .btn-companion { background: var(--orange); color: #fff; }
     .btn-companion:hover { background: var(--orange-d); }
+    .companion-version {
+      display: block;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--faint);
+    }
 
     /* ── DOWNLOAD LINKS ── */
     .dl-links { display: flex; flex-direction: column; gap: 8px; }
@@ -638,6 +644,10 @@
         <div class="feat-name">OSC &amp; Companion Control</div>
         <p class="feat-desc">Trigger playback from Bitfocus Companion, a web remote on any phone or tablet, or raw OSC — enable it in Settings → Network Control.</p>
         <a href="https://github.com/chrissabato/stadium-sound/releases/latest/download/Stadium-Sound-Companion-Module.tgz" class="btn btn-companion">↓ Download Companion Module</a>
+        <!-- Companion module version — bumped independently of the app's own
+             version, so release.yml's app-version sed is scoped to skip this
+             line. Update it by hand when companion-module/package.json bumps. -->
+        <span class="companion-version">Companion module v0.2.0 · Dec 13, 2026</span>
       </div>
     </div>
   </div>

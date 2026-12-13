@@ -88,9 +88,13 @@ jobs:
         with:
           ref: main
       - name: Update version and release date on website
+        # Scoped to the app's own cta-note/footer-version lines only — the
+        # companion-version line carries the Companion module's own version
+        # and date, bumped independently (by hand) of the app's releases.
         run: |
-          sed -i "s/v[0-9]\+\.[0-9]\+\.[0-9]\+/${{ github.ref_name }}/g" docs/index.html
-          sed -i -E "s/[A-Z][a-z]{2} [0-9]{1,2}, [0-9]{4}/$(date -u +'%b %-d, %Y')/g" docs/index.html
+          sed -i "/class=\"cta-note\"/s/v[0-9]\+\.[0-9]\+\.[0-9]\+/${{ github.ref_name }}/" docs/index.html
+          sed -i "/class=\"footer-version\"/s/v[0-9]\+\.[0-9]\+\.[0-9]\+/${{ github.ref_name }}/" docs/index.html
+          sed -i -E "/class=\"footer-version\"/s/[A-Z][a-z]{2} [0-9]{1,2}, [0-9]{4}/$(date -u +'%b %-d, %Y')/" docs/index.html
       # docs/changelog.html is generated from src/renderer/src/changelog.ts
       # (the in-app What's New data) — the bump commit on main already
       # contains this release's entry.
