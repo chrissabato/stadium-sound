@@ -49,9 +49,9 @@ export async function walkAudioFiles(folderPath: string): Promise<string[]> {
     if (!entry.isFile()) continue
     const ext = entry.name.split('.').pop()?.toLowerCase()
     if (!ext || !AUDIO_EXTENSIONS.includes(ext)) continue
-    // With { recursive: true }, entry.path/parentPath is the directory the entry was found in.
-    const parentDir = (entry as { parentPath?: string; path?: string }).parentPath ?? entry.path
-    files.push(join(parentDir, entry.name))
+    // With { recursive: true }, entry.parentPath is the directory the entry was found in.
+    // (Dirent.path was removed in Node 24, which Electron 45 ships.)
+    files.push(join(entry.parentPath, entry.name))
   }
   return files
 }

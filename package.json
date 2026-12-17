@@ -19,8 +19,8 @@
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
-    "electron-updater": "^6.8.9",
-    "music-metadata": "^10.5.0",
+    "electron-updater": "^6.8.12",
+    "music-metadata": "^11.16.1",
     "qrcode-generator": "^2.0.4",
     "ws": "^8.21.1"
   },
@@ -29,16 +29,22 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@types/ws": "^8.18.1",
-    "@vitejs/plugin-react": "^4.3.3",
-    "electron": "^33.0.0",
-    "electron-builder": "^26.16.1",
-    "electron-vite": "^2.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.1",
+    "electron-vite": "^5.0.0",
     "playwright-core": "^1.61.1",
-    "png-to-ico": "^3.0.1",
+    "png-to-ico": "^3.0.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "sharp": "^0.35.3",
+    "sharp": "^0.35.6",
     "typescript": "^5.6.3",
-    "vite": "^5.4.11"
+    "vite": "^7.3.8"
+  },
+  "overrides": {
+    "tar": "^8.1.9",
+    "semver@^7": "^7.8.6",
+    "minimatch@^9": "^11.0.15",
+    "minimatch@^10": "^11.0.15"
   }
 }
