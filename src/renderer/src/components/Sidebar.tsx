@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react'
-import { TRACK_DRAG_MIME, type Bank } from '../types'
+import { LIBRARY_DRAG_MIME, TRACK_DRAG_MIME, type Bank } from '../types'
 import { ContextMenu } from './ContextMenu'
 
 interface Props {
@@ -15,10 +15,11 @@ interface Props {
   onDeleteBank: (id: string) => void
   onReorderBanks: (newBanks: Bank[]) => void
   onDropTrackOnBank: (trackId: string, bankId: string) => void
+  onDropLibraryPathsOnBank: (paths: string[], bankId: string) => void
   onExportBank: (bank: Bank) => void
 }
 
-export function Sidebar({ banks, selectedBankId, monitorPlayingBankId, mainPlayingBankId, isReordering, missingFileIds, onSelectBank, onAddBank, onRenameBank, onDeleteBank, onReorderBanks, onDropTrackOnBank, onExportBank }: Props) {
+export function Sidebar({ banks, selectedBankId, monitorPlayingBankId, mainPlayingBankId, isReordering, missingFileIds, onSelectBank, onAddBank, onRenameBank, onDeleteBank, onReorderBanks, onDropTrackOnBank, onDropLibraryPathsOnBank, onExportBank }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
   const [newBankName, setNewBankName] = useState('')
@@ -49,6 +50,14 @@ export function Sidebar({ banks, selectedBankId, monitorPlayingBankId, mainPlayi
     if (e.dataTransfer.types.includes(TRACK_DRAG_MIME)) {
       const trackId = e.dataTransfer.getData(TRACK_DRAG_MIME)
       if (trackId) onDropTrackOnBank(trackId, banks[i].id)
+    } else if (e.dataTransfer.types.includes(LIBRARY_DRAG_MIME)) {
+      // Library-browser rows: copy into this bank.
+      try {
+        const paths: unknown = JSON.parse(e.dataTransfer.getData(LIBRARY_DRAG_MIME))
+        if (Array.isArray(paths)) onDropLibraryPathsOnBank(paths.filter((p): p is string => typeof p === 'string'), banks[i].id)
+      } catch {
+        // Malformed payload — ignore the drop.
+      }
     } else if (dragIndex !== null && dragIndex !== i) {
       const next = [...banks]
       const [moved] = next.splice(dragIndex, 1)

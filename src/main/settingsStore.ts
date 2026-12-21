@@ -59,6 +59,7 @@ interface AppSettings {
   // User-dragged width (px) of the playlist side panel — a window-chrome
   // preference like windowBounds, not show content.
   playlistPanelWidth: number
+  libraryPanelWidth: number
 }
 
 function validKeyAction(value: unknown): 'stop' | 'pause' {
@@ -74,6 +75,17 @@ function validPlaylistPanelWidth(value: unknown): number {
     value >= MIN_PLAYLIST_PANEL_WIDTH && value <= MAX_PLAYLIST_PANEL_WIDTH
     ? value
     : DEFAULT_PLAYLIST_PANEL_WIDTH
+}
+
+const DEFAULT_LIBRARY_PANEL_WIDTH = 560
+const MIN_LIBRARY_PANEL_WIDTH = 380
+const MAX_LIBRARY_PANEL_WIDTH = 1400
+
+function validLibraryPanelWidth(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) &&
+    value >= MIN_LIBRARY_PANEL_WIDTH && value <= MAX_LIBRARY_PANEL_WIDTH
+    ? value
+    : DEFAULT_LIBRARY_PANEL_WIDTH
 }
 
 function settingsPath(): string {
@@ -120,7 +132,8 @@ export function loadSettings(): AppSettings {
       spacebarAction: validKeyAction(parsed.spacebarAction),
       escapeAction: validKeyAction(parsed.escapeAction),
       talkDuckLevel: validTalkDuckLevel(parsed.talkDuckLevel),
-      playlistPanelWidth: validPlaylistPanelWidth(parsed.playlistPanelWidth)
+      playlistPanelWidth: validPlaylistPanelWidth(parsed.playlistPanelWidth),
+      libraryPanelWidth: validLibraryPanelWidth(parsed.libraryPanelWidth)
     }
     if (parsed.remoteToken !== settings.remoteToken || parsed.installId !== settings.installId) {
       writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf-8')
@@ -154,7 +167,8 @@ export function loadSettings(): AppSettings {
       spacebarAction: 'stop',
       escapeAction: 'stop',
       talkDuckLevel: DEFAULT_TALK_DUCK_LEVEL,
-      playlistPanelWidth: DEFAULT_PLAYLIST_PANEL_WIDTH
+      playlistPanelWidth: DEFAULT_PLAYLIST_PANEL_WIDTH,
+      libraryPanelWidth: DEFAULT_LIBRARY_PANEL_WIDTH
     }
     return settings
   }
@@ -308,4 +322,9 @@ export function addRecentFile(filePath: string): string[] {
 export function clearRecentFiles(): void {
   const s = loadSettings()
   saveSettings({ ...s, lastFile: null, recentFiles: [] })
+}
+
+export function saveLibraryPanelWidth(libraryPanelWidth: number): void {
+  const s = loadSettings()
+  writeFileSync(settingsPath(), JSON.stringify({ ...s, libraryPanelWidth: validLibraryPanelWidth(libraryPanelWidth) }, null, 2), 'utf-8')
 }

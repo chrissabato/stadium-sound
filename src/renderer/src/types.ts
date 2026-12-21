@@ -138,9 +138,29 @@ export const DEFAULT_AUDIO_DEVICE_PREFS: AudioDevicePrefs = {
 // it persists across shows so recurring audio (stingers, walkups, etc.) can
 // be browsed and copied into a bank/playlist without re-picking files from
 // disk each time.
+// Mirrors src/main/libraryScanner.ts's LibraryTrack — everything past
+// TrackMetadata is optional because older libraries.json entries lack it
+// until their next scan.
 export interface LibraryTrack extends TrackMetadata {
   filePath: string
+  album?: string
+  genre?: string[]
+  year?: number
+  bpm?: number
+  composer?: string
+  comment?: string
+  advisory?: 'explicit' | 'clean'
+  codec?: string
+  bitrate?: number
+  sampleRate?: number
+  channels?: number
+  size?: number
+  mtimeMs?: number
+  metaVersion?: number
 }
+
+// Drag payload for library browser rows: JSON array of file paths.
+export const LIBRARY_DRAG_MIME = 'application/x-stadiumsound-library-paths'
 
 export interface MediaLibrary {
   id: string

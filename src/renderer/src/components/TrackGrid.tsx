@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { AUDIO_EXTENSIONS, TRACK_DRAG_MIME, type Track } from '../types'
+import { AUDIO_EXTENSIONS, LIBRARY_DRAG_MIME, TRACK_DRAG_MIME, type Track } from '../types'
 import { TrackCell } from './TrackCell'
 
 interface Props {
@@ -27,6 +27,7 @@ interface Props {
   onAddTracks: () => void
   onAddFromLibrary: () => void
   onDropFiles: (paths: string[]) => void
+  onDropLibraryPaths: (paths: string[]) => void
   onReorder: (newTracks: Track[]) => void
   onAddToPlaylist: (track: Track) => void
 }
@@ -36,7 +37,7 @@ function isAudioFile(file: File): boolean {
   return !!ext && AUDIO_EXTENSIONS.includes(ext)
 }
 
-export function TrackGrid({ tracks, playingTrackId, monitorPlayingTrackId, playStartWallTime, isPaused, playedIds, missingFileIds, loadingIds, isMonitorMode, isReordering, isAddToPlaylistMode, isAutoMode, showTrackTooltips, showPlayCounts, highlightedTrackId, trackBankNames, isColorFiltered, colorLabelNames, onPlayTrack, onEditTrack, onDeleteTrack, onAddTracks, onAddFromLibrary, onDropFiles, onReorder, onAddToPlaylist }: Props) {
+export function TrackGrid({ tracks, playingTrackId, monitorPlayingTrackId, playStartWallTime, isPaused, playedIds, missingFileIds, loadingIds, isMonitorMode, isReordering, isAddToPlaylistMode, isAutoMode, showTrackTooltips, showPlayCounts, highlightedTrackId, trackBankNames, isColorFiltered, colorLabelNames, onPlayTrack, onEditTrack, onDeleteTrack, onAddTracks, onAddFromLibrary, onDropFiles, onDropLibraryPaths, onReorder, onAddToPlaylist }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
   const [isFileDragOver, setIsFileDragOver] = useState(false)
@@ -170,8 +171,9 @@ export function TrackGrid({ tracks, playingTrackId, monitorPlayingTrackId, playS
     setDropIndex(null)
   }
 
+  // OS file drags and Library-browser row drags share the same drop target.
   function isFileDrag(e: React.DragEvent): boolean {
-    return e.dataTransfer.types.includes('Files')
+    return e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes(LIBRARY_DRAG_MIME)
   }
 
   function handleFileDragEnter(e: React.DragEvent) {
@@ -190,6 +192,18 @@ export function TrackGrid({ tracks, playingTrackId, monitorPlayingTrackId, playS
   }
 
   function handleFileDrop(e: React.DragEvent) {
+    if (e.dataTransfer.types.includes(LIBRARY_DRAG_MIME)) {
+      e.preventDefault()
+      fileDragCounter.current = 0
+      setIsFileDragOver(false)
+      try {
+        const paths: unknown = JSON.parse(e.dataTransfer.getData(LIBRARY_DRAG_MIME))
+        if (Array.isArray(paths)) onDropLibraryPaths(paths.filter((p): p is string => typeof p === 'string'))
+      } catch {
+        // Malformed payload — ignore the drop.
+      }
+      return
+    }
     if (e.dataTransfer.files.length === 0) return
     e.preventDefault()
     fileDragCounter.current = 0
