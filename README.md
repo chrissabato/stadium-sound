@@ -28,6 +28,7 @@ All releases: [github.com/chrissabato/stadium-sound/releases](https://github.com
 - Hover tooltips reveal full track info when a soundboard button's text is cut off (toggle in Settings)
 - Right-click a track to edit it; a "played" tint marking already-run tracks can be toggled in Settings
 - Audio output device selection with a second monitor bus — audition a track privately on a separate output while the main track keeps playing
+- Library panel (toolbar button or Ctrl/Cmd+L) — index folders of audio independent of any event set, and browse them by folder or by genre/artist/album/year facet, with rich metadata (BPM, year, composer, explicit/clean advisory) and a multi-term filter; preview a track on the monitor bus, then drag it or one click to add it to the current bank or playlist
 - Fullscreen mode (toolbar button or F11) for a clean, distraction-free booth view
 - File-based event sets (.eset) with recent files and auto-save
 - Sports Sounds Pro (.set) file importer
