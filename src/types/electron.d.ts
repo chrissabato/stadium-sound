@@ -19,6 +19,7 @@ export interface EventSetState {
   escapeAction: 'stop' | 'pause'
   talkDuckLevel: number
   playlistPanelWidth: number
+  libraryPanelWidth: number
 }
 
 export interface NetworkControlPrefs {
@@ -142,6 +143,7 @@ export interface ElectronAPI {
     setUiZoom: (zoom: number) => Promise<void>
     setNormalizeTargetLufs: (lufs: number) => Promise<void>
     setPlaylistPanelWidth: (width: number) => Promise<void>
+    setLibraryPanelWidth: (width: number) => Promise<void>
     setLastSeenChangelogVersion: (version: string) => Promise<void>
     setTelemetryOptOut: (optOut: boolean) => Promise<void>
     setEnableColorLabels: (enabled: boolean) => Promise<void>

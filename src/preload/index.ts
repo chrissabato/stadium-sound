@@ -82,6 +82,8 @@ const api: ElectronAPI = {
       ipcRenderer.invoke('settings:setNormalizeTargetLufs', lufs),
     setPlaylistPanelWidth: (width: number) =>
       ipcRenderer.invoke('settings:setPlaylistPanelWidth', width),
+    setLibraryPanelWidth: (width: number) =>
+      ipcRenderer.invoke('settings:setLibraryPanelWidth', width),
     setLastSeenChangelogVersion: (version: string) =>
       ipcRenderer.invoke('settings:setLastSeenChangelogVersion', version),
     setTelemetryOptOut: (optOut: boolean) =>

@@ -62,6 +62,8 @@ export interface ConfigState {
   // settingsStore.ts.
   playlistPanelWidth: number
   setPlaylistPanelWidth: (width: number) => void
+  libraryPanelWidth: number
+  setLibraryPanelWidth: (width: number) => void
   // Non-null while a File > Import Folder… scan is running in the main
   // process — drives the progress overlay in App.tsx.
   folderImportProgress: { scanned: number; total: number } | null
@@ -97,6 +99,7 @@ export function useConfig(): ConfigState {
   const [escapeAction, setEscapeActionState] = useState<'stop' | 'pause'>('stop')
   const [talkDuckLevel, setTalkDuckLevelState] = useState(0.2)
   const [playlistPanelWidth, setPlaylistPanelWidthState] = useState(260)
+  const [libraryPanelWidth, setLibraryPanelWidthState] = useState(560)
   const [folderImportProgress, setFolderImportProgress] = useState<{ scanned: number; total: number } | null>(null)
 
   const configRef = useRef<AppConfig>(DEFAULT_CONFIG)
@@ -137,6 +140,7 @@ export function useConfig(): ConfigState {
       setEscapeActionState(state.escapeAction)
       setTalkDuckLevelState(state.talkDuckLevel)
       setPlaylistPanelWidthState(state.playlistPanelWidth)
+      setLibraryPanelWidthState(state.libraryPanelWidth)
       setLoaded(true)
     })
     return removeStatus
@@ -194,6 +198,11 @@ export function useConfig(): ConfigState {
 
   // Called only on drag-end (see PlaylistPanel's resize handle), not on every
   // pixel, so this doesn't need its own debouncing.
+  const setLibraryPanelWidth = useCallback((width: number) => {
+    setLibraryPanelWidthState(width)
+    window.electronAPI.settings.setLibraryPanelWidth(width)
+  }, [])
+
   const setPlaylistPanelWidth = useCallback((width: number) => {
     setPlaylistPanelWidthState(width)
     window.electronAPI.settings.setPlaylistPanelWidth(width)
@@ -402,5 +411,5 @@ export function useConfig(): ConfigState {
     return remove
   }, [])
 
-  return { config, currentFilePath, loaded, updateConfig, audioDevices, setAudioDevices, showTrackTooltips, setShowTrackTooltips, showPlayedIndicator, setShowPlayedIndicator, showMeters, setShowMeters, networkControl, networkStatus, setNetworkControl, uiZoom, setUiZoom, normalizeTargetLufs, setNormalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, setTelemetryOptOut, colorLabelNames, setColorLabelNames, enableColorLabels, setEnableColorLabels, enablePlayCounts, setEnablePlayCounts, spacebarAction, setSpacebarAction, escapeAction, setEscapeAction, talkDuckLevel, setTalkDuckLevel, playlistPanelWidth, setPlaylistPanelWidth, folderImportProgress }
+  return { config, currentFilePath, loaded, updateConfig, audioDevices, setAudioDevices, showTrackTooltips, setShowTrackTooltips, showPlayedIndicator, setShowPlayedIndicator, showMeters, setShowMeters, networkControl, networkStatus, setNetworkControl, uiZoom, setUiZoom, normalizeTargetLufs, setNormalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, setTelemetryOptOut, colorLabelNames, setColorLabelNames, enableColorLabels, setEnableColorLabels, enablePlayCounts, setEnablePlayCounts, spacebarAction, setSpacebarAction, escapeAction, setEscapeAction, talkDuckLevel, setTalkDuckLevel, playlistPanelWidth, setPlaylistPanelWidth, libraryPanelWidth, setLibraryPanelWidth, folderImportProgress }
 }

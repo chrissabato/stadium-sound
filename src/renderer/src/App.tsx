@@ -20,6 +20,7 @@ import { PlayCountReportModal } from './components/PlayCountReportModal'
 import { CHANGELOG } from './changelog'
 import { LibraryManager } from './components/LibraryManager'
 import { AddFromLibraryModal } from './components/AddFromLibraryModal'
+import { LibraryBrowser } from './components/LibraryBrowser'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import type { AppConfig, Bank, Track, Playlist, PlaylistTrack, LibraryTrack } from './types'
 import { normalizeHotkeyEvent, TRACK_COLORS, getColorLabelName } from './types'
@@ -114,7 +115,7 @@ async function runWithConcurrency(tasks: (() => Promise<unknown>)[], limit: numb
 }
 
 export default function App() {
-  const { config, currentFilePath, updateConfig, loaded, audioDevices, setAudioDevices, showTrackTooltips, setShowTrackTooltips, showPlayedIndicator, setShowPlayedIndicator, showMeters, setShowMeters, networkControl, networkStatus, setNetworkControl, uiZoom, setUiZoom, normalizeTargetLufs, setNormalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, setTelemetryOptOut, colorLabelNames, setColorLabelNames, enableColorLabels, setEnableColorLabels, enablePlayCounts, setEnablePlayCounts, spacebarAction, setSpacebarAction, escapeAction, setEscapeAction, talkDuckLevel, setTalkDuckLevel, playlistPanelWidth, setPlaylistPanelWidth, folderImportProgress } = useConfig()
+  const { config, currentFilePath, updateConfig, loaded, audioDevices, setAudioDevices, showTrackTooltips, setShowTrackTooltips, showPlayedIndicator, setShowPlayedIndicator, showMeters, setShowMeters, networkControl, networkStatus, setNetworkControl, uiZoom, setUiZoom, normalizeTargetLufs, setNormalizeTargetLufs, lastSeenChangelogVersion, telemetryOptOut, setTelemetryOptOut, colorLabelNames, setColorLabelNames, enableColorLabels, setEnableColorLabels, enablePlayCounts, setEnablePlayCounts, spacebarAction, setSpacebarAction, escapeAction, setEscapeAction, talkDuckLevel, setTalkDuckLevel, playlistPanelWidth, setPlaylistPanelWidth, libraryPanelWidth, setLibraryPanelWidth, folderImportProgress } = useConfig()
   const audio = useAudioEngine((bus, event, trackId) => {
     if (networkControl.enabled) window.electronAPI.network.publishEvent({ bus, event, trackId })
   })
@@ -137,6 +138,7 @@ export default function App() {
   const [isAutoMode, setIsAutoMode] = useState(false)
   const [missingFileIds, setMissingFileIds] = useState<Set<string>>(new Set())
   const [showPlaylistPanel, setShowPlaylistPanel] = useState(false)
+  const [showLibraryPanel, setShowLibraryPanel] = useState(false)
   const [isAddToPlaylistMode, setIsAddToPlaylistMode] = useState(false)
   const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null)
   const [playlistIndex, setPlaylistIndex] = useState(-1)
@@ -520,8 +522,10 @@ export default function App() {
     await addTracksByPaths(paths)
   }
 
-  function addLibraryTracksToBank(libTracks: LibraryTrack[]) {
-    if (!config.selectedBankId) return
+  // bankId defaults to the selected bank; the Library browser's drop onto a
+  // sidebar bank row passes its own.
+  function addLibraryTracksToBank(libTracks: LibraryTrack[], bankId: string = config.selectedBankId) {
+    if (!bankId || libTracks.length === 0) return
     const newTracks: Track[] = libTracks.map((t) => {
       const id = makeId()
       if (shouldDecode(t)) audio.loadBuffer(id, t.filePath).catch(() => {})
@@ -538,10 +542,43 @@ export default function App() {
     updateConfig((c) => ({
       ...c,
       banks: c.banks.map((b) =>
-        b.id === c.selectedBankId ? { ...b, tracks: [...b.tracks, ...newTracks] } : b
+        b.id === bankId ? { ...b, tracks: [...b.tracks, ...newTracks] } : b
       )
     }))
     warmClips(newTracks)
+  }
+
+  // Library-browser drags carry file paths only; resolve them back to the
+  // indexed entries (which already have metadata, so no re-probe is needed).
+  const libraryTrackByPath = useMemo(() => {
+    const map = new Map<string, LibraryTrack>()
+    for (const lib of libraries.libraries) for (const t of lib.tracks) map.set(t.filePath, t)
+    return map
+  }, [libraries.libraries])
+
+  function addLibraryPathsToBank(paths: string[], bankId?: string) {
+    const tracks = paths.map((p) => libraryTrackByPath.get(p)).filter((t): t is LibraryTrack => !!t)
+    addLibraryTracksToBank(tracks, bankId)
+  }
+
+  // Library previews run on the monitor bus under a synthetic id so they can
+  // never collide with a bank track's id (and never touch the main output).
+  const LIBRARY_PREVIEW_PREFIX = 'library-preview:'
+  const previewingLibraryPath = audio.monitorPlayingTrackId?.startsWith(LIBRARY_PREVIEW_PREFIX)
+    ? audio.monitorPlayingTrackId.slice(LIBRARY_PREVIEW_PREFIX.length)
+    : null
+
+  function previewLibraryTrack(t: LibraryTrack) {
+    if (monitorMatchesOutput) return
+    if (previewingLibraryPath === t.filePath) {
+      audio.stopMonitor()
+      return
+    }
+    audio.playTrack(
+      LIBRARY_PREVIEW_PREFIX + t.filePath,
+      { inPoint: 0, outPoint: t.duration, filePath: t.filePath },
+      { force: true, bus: 'monitor' }
+    )
   }
 
   function addLibraryTracksToPlaylist(libTracks: LibraryTrack[]) {
@@ -1302,6 +1339,11 @@ export default function App() {
       searchRef.current?.focus()
       return
     }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
+      e.preventDefault()
+      setShowLibraryPanel((v) => !v)
+      return
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r') {
       e.preventDefault()
       playRandomTrack()
@@ -1489,6 +1531,8 @@ export default function App() {
         monitorDisabled={monitorMatchesOutput}
         audioDeviceUnmatched={audioDeviceUnmatched}
         showPlaylistPanel={showPlaylistPanel}
+        showLibraryPanel={showLibraryPanel}
+        onToggleLibraryPanel={() => setShowLibraryPanel((v) => !v)}
         isFullscreen={isFullscreen}
         banks={config.banks}
         libraries={libraries.libraries}
@@ -1531,6 +1575,7 @@ export default function App() {
             onDeleteBank={requestDeleteBank}
             onReorderBanks={reorderBanks}
             onDropTrackOnBank={moveTrackToBank}
+            onDropLibraryPathsOnBank={addLibraryPathsToBank}
             onExportBank={exportBank}
           />
         )}
@@ -1897,6 +1942,7 @@ export default function App() {
               onAddTracks={addTracks}
               onAddFromLibrary={() => setAddFromLibraryTarget('bank')}
               onDropFiles={addTracksByPaths}
+              onDropLibraryPaths={(paths) => addLibraryPathsToBank(paths)}
               onReorder={reorderTracks}
               onAddToPlaylist={addTrackToPlaylist}
             />
@@ -1917,6 +1963,25 @@ export default function App() {
         </div>
 
         {showMeters && <LevelMeters getAnalysers={getMainAnalysers} />}
+
+        {showLibraryPanel && (
+          <LibraryBrowser
+            width={libraryPanelWidth}
+            onWidthChange={setLibraryPanelWidth}
+            libraries={libraries.libraries}
+            scanProgress={libraries.scanProgress}
+            banks={config.banks}
+            currentBankName={selectedBank?.name ?? null}
+            currentPlaylistName={showPlaylistPanel ? (selectedPlaylist?.name ?? null) : null}
+            previewingPath={previewingLibraryPath}
+            canPreview={!monitorMatchesOutput}
+            onPreview={previewLibraryTrack}
+            onAddToBank={(tracks) => addLibraryTracksToBank(tracks)}
+            onAddToPlaylist={addLibraryTracksToPlaylist}
+            onManageLibraries={() => setLibraryManagerOpen(true)}
+            onClose={() => setShowLibraryPanel(false)}
+          />
+        )}
 
         {showPlaylistPanel && (
           <PlaylistPanel

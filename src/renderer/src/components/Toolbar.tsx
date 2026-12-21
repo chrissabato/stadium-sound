@@ -10,6 +10,7 @@ interface Props {
   monitorDisabled: boolean
   audioDeviceUnmatched: { output: boolean; monitor: boolean }
   showPlaylistPanel: boolean
+  showLibraryPanel: boolean
   isFullscreen: boolean
   banks: Bank[]
   libraries: MediaLibrary[]
@@ -18,6 +19,7 @@ interface Props {
   onStopAll: () => void
   onToggleMonitor: () => void
   onTogglePlaylistPanel: () => void
+  onToggleLibraryPanel: () => void
   onToggleFullscreen: () => void
   onOpenSettings: () => void
   showPlayedIndicator: boolean
@@ -33,7 +35,7 @@ interface Props {
   onAddLibraryTrack: (track: LibraryTrack) => void
 }
 
-export function Toolbar({ currentFilePath, masterVolume, isMonitorMode, monitorDisabled, audioDeviceUnmatched, showPlaylistPanel, isFullscreen, banks, libraries, searchRef, onVolumeChange, onStopAll, onToggleMonitor, onTogglePlaylistPanel, onToggleFullscreen, onOpenSettings, showPlayedIndicator, onResetPlayed, onVerifyTracks, onOpenLoudnessReport, enablePlayCounts, onOpenPlayCountReport, onOpenShortcuts, onOpenFeedback, onOpenLibraries, onSelectSearchResult, onAddLibraryTrack }: Props) {
+export function Toolbar({ currentFilePath, masterVolume, isMonitorMode, monitorDisabled, audioDeviceUnmatched, showPlaylistPanel, showLibraryPanel, isFullscreen, banks, libraries, searchRef, onVolumeChange, onStopAll, onToggleMonitor, onTogglePlaylistPanel, onToggleLibraryPanel, onToggleFullscreen, onOpenSettings, showPlayedIndicator, onResetPlayed, onVerifyTracks, onOpenLoudnessReport, enablePlayCounts, onOpenPlayCountReport, onOpenShortcuts, onOpenFeedback, onOpenLibraries, onSelectSearchResult, onAddLibraryTrack }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const fileName = currentFilePath
     ? currentFilePath.split(/[\\/]/).pop() ?? 'Event Set'
@@ -139,6 +141,22 @@ export function Toolbar({ currentFilePath, masterVolume, isMonitorMode, monitorD
             ✕
           </span>
         )}
+      </button>
+
+      <button
+        onClick={onToggleLibraryPanel}
+        title="Browse media libraries (Ctrl/Cmd+L)"
+        style={{
+          padding: '6px 14px',
+          background: showLibraryPanel ? '#1e3a5f' : '#1e293b',
+          border: `1px solid ${showLibraryPanel ? '#3b82f6' : '#334155'}`,
+          borderRadius: 4,
+          color: showLibraryPanel ? '#93c5fd' : '#94a3b8',
+          fontWeight: showLibraryPanel ? 600 : 400,
+          fontSize: 13
+        }}
+      >
+        🗀 Library
       </button>
 
       <button
