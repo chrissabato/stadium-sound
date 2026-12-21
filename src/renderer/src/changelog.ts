@@ -11,6 +11,13 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.15.0',
+    date: '2026-12-21',
+    items: [
+      'Added a Library panel (toolbar button or Ctrl/Cmd+L): index folders of audio independent of any event set, and browse them by folder or by genre/artist/album/year, with rich metadata (BPM, year, composer, explicit/clean advisory) and a multi-term filter across title/artist/album/genre/folder/year. Preview a track on the monitor bus, then drag it or add it with one click to the current bank or playlist.'
+    ]
+  },
+  {
     version: '0.14.0',
     date: '2026-12-13',
     items: [
