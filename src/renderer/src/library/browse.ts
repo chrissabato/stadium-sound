@@ -37,6 +37,13 @@ export interface BrowseFilter {
 
 const UNKNOWN = '(none)'
 
+// localeCompare(str, locale, options) rebuilds an Intl.Collator from its
+// options on every call; for libraries with tens of thousands of tracks that
+// makes sorting/filtering visibly slow (seconds, not milliseconds). Reusing
+// one Collator per options shape avoids that cost.
+const numericCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+const baseCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
+
 function normalize(p: string): string {
   return p.replace(/\\/g, '/').replace(/\/+$/, '')
 }
@@ -82,7 +89,7 @@ export function buildFolderTree(rows: BrowseRow[]): FolderNode {
     }
   }
   const sortTree = (n: FolderNode): void => {
-    n.children.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+    n.children.sort((a, b) => numericCollator.compare(a.name, b.name))
     n.children.forEach(sortTree)
   }
   sortTree(root)
@@ -114,7 +121,7 @@ export function buildFacet(rows: BrowseRow[], kind: FacetKind): FacetValue[] {
       if (a.value === UNKNOWN) return 1
       if (b.value === UNKNOWN) return -1
       if (kind === 'year') return Number(b.value) - Number(a.value)
-      return a.value.localeCompare(b.value, undefined, { sensitivity: 'base' })
+      return baseCollator.compare(a.value, b.value)
     })
 }
 
@@ -122,12 +129,20 @@ function inFolder(rowFolder: string, folder: string): boolean {
   return folder === '' || rowFolder === folder || rowFolder.startsWith(folder + '/')
 }
 
+// Search text never changes for a given row (it's derived from fields fixed
+// at scan time), so compute it once rather than rebuilding it from scratch
+// on every keystroke — the rebuild alone made typing laggy on large libraries.
+const searchTextCache = new WeakMap<BrowseRow, string>()
 function searchText(row: BrowseRow): string {
+  const cached = searchTextCache.get(row)
+  if (cached !== undefined) return cached
   const t = row.track
-  return [t.title, t.artist, t.album, t.composer, t.comment, ...(t.genre ?? []), row.folder, t.year ? String(t.year) : '']
+  const text = [t.title, t.artist, t.album, t.composer, t.comment, ...(t.genre ?? []), row.folder, t.year ? String(t.year) : '']
     .filter(Boolean)
     .join('\n')
     .toLowerCase()
+  searchTextCache.set(row, text)
+  return text
 }
 
 export function filterRows(rows: BrowseRow[], f: BrowseFilter): BrowseRow[] {
@@ -166,12 +181,12 @@ export function sortRows(rows: BrowseRow[], key: SortKey, dir: 'asc' | 'desc'): 
     const va = sortValue(a, key)
     const vb = sortValue(b, key)
     // Missing values sink to the bottom in either direction.
-    if (va === undefined && vb === undefined) return a.track.title.localeCompare(b.track.title)
+    if (va === undefined && vb === undefined) return baseCollator.compare(a.track.title, b.track.title)
     if (va === undefined) return 1
     if (vb === undefined) return -1
     const cmp = typeof va === 'number' && typeof vb === 'number'
       ? va - vb
-      : String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' })
-    return cmp !== 0 ? cmp * sign : a.track.title.localeCompare(b.track.title)
+      : numericCollator.compare(String(va), String(vb))
+    return cmp !== 0 ? cmp * sign : baseCollator.compare(a.track.title, b.track.title)
   })
 }

@@ -166,7 +166,16 @@ export function LibraryBrowser(props: Props) {
     [scopedLibraries, allRows]
   )
   const facetKind: FacetKind | null = navTab === 'folders' ? null : navTab
-  const facetValues = useMemo(() => (facetKind ? buildFacet(folderRows, facetKind) : []), [folderRows, facetKind])
+  // Facet counts reflect every other active scope (folder, search text, the
+  // explicit/not-in-banks toggles) — not just the folder — so what's shown
+  // while browsing Genre/Artist/etc. always matches what the search box is
+  // doing, instead of showing stale full-library counts that don't line up
+  // with the (query-filtered) track list once you pick one.
+  const facetScopeRows = useMemo(
+    () => filterRows(folderRows, { query, hideExplicit, onlyNotInBanks, inBankPaths }),
+    [folderRows, query, hideExplicit, onlyNotInBanks, inBankPaths]
+  )
+  const facetValues = useMemo(() => (facetKind ? buildFacet(facetScopeRows, facetKind) : []), [facetScopeRows, facetKind])
 
   const rows = useMemo(() => {
     const filtered = filterRows(folderRows, {
@@ -435,6 +444,23 @@ export function LibraryBrowser(props: Props) {
             </button>
           </div>
 
+          {/* Active folder scope — shown on every nav tab (not just Folders) since
+              it narrows genre/artist/album/year facets and the track list too,
+              and that's otherwise easy to miss after switching tabs. */}
+          {folder && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderBottom: '1px solid #1e293b', background: '#132036' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#93c5fd' }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+                </svg>
+                Showing only: <strong>{folder.path || 'library root'}</strong>
+              </span>
+              <button onClick={() => setFolder(null)} style={{ ...chip(false), padding: '2px 6px', fontSize: 10 }} title="Clear folder filter">
+                Clear
+              </button>
+            </div>
+          )}
+
           <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
             {/* Navigator */}
             <div style={{ width: 180, flexShrink: 0, borderRight: '1px solid #1e293b', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -450,12 +476,7 @@ export function LibraryBrowser(props: Props) {
                   trees.map(({ lib, tree }) => renderFolder(lib.id, tree, 0, lib.name))
                 ) : (
                   <>
-                    {folder && (
-                      <div style={{ fontSize: 10, color: '#475569', padding: '2px 6px 6px' }}>
-                        in {folder.path || 'library root'} · <span style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => setFolder(null)}>clear</span>
-                      </div>
-                    )}
-                    {[{ value: null as string | null, count: folderRows.length }, ...facetValues].map(({ value, count }) => {
+                    {[{ value: null as string | null, count: facetScopeRows.length }, ...facetValues].map(({ value, count }) => {
                       const active = facetValue === value
                       return (
                         <div
