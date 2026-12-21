@@ -750,6 +750,9 @@ export function useAudioEngine(onPlaybackEnd?: (bus: AudioBus, event: 'stopped' 
       durationSeconds = outPoint > inPoint ? outPoint - inPoint : null
 
       const el = new Audio()
+      // Must be CORS-mode (see media:// registration in main/index.ts), or Web
+      // Audio sees a tainted cross-origin source and outputs silence.
+      el.crossOrigin = 'anonymous'
       el.preload = 'auto'
       el.src = toMediaUrl(filePath)
       const srcNode = ctx.createMediaElementSource(el)
