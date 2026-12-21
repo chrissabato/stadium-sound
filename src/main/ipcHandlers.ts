@@ -27,8 +27,19 @@ function runLibraryScan(id: string, folderPath: string): void {
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
   }
   const previous = loadLibraries().find((l) => l.id === id)?.tracks ?? []
+  // scanFolder reports progress once per file, which for a library with
+  // thousands of files would otherwise mean an IPC message — and a renderer
+  // re-render — per file. Throttling to a few sends a second keeps the
+  // progress bar smooth without flooding the renderer; the first and last
+  // updates are never skipped so the bar still starts and completes exactly.
+  const PROGRESS_THROTTLE_MS = 80
+  let lastSent = 0
   scanFolder(folderPath, (scanned, total) => {
-    send('library:scanProgress', { id, scanned, total })
+    const now = Date.now()
+    if (scanned === 0 || scanned === total || now - lastSent >= PROGRESS_THROTTLE_MS) {
+      lastSent = now
+      send('library:scanProgress', { id, scanned, total })
+    }
   }, previous)
     .then((tracks) => {
       const all = replaceLibraryTracks(id, tracks)
