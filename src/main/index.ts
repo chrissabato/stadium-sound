@@ -22,9 +22,13 @@ if (process.platform === 'win32' && process.arch === 'arm64') {
 
 // media:// streams audio files to <audio> elements so a track with no decoded
 // buffer yet can start playing near-instantly instead of waiting for a full
-// read+decode. Must be registered before app ready.
+// read+decode. Must be registered before app ready. corsEnabled (plus the
+// allow-origin header below and crossOrigin on the <audio> element) is required
+// since Electron's custom-protocol CORS fix: without it the renderer treats
+// media:// as an opaque cross-origin response and createMediaElementSource
+// outputs silence.
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'media', privileges: { secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }
+  { scheme: 'media', privileges: { secure: true, supportFetchAPI: true, stream: true, bypassCSP: true, corsEnabled: true } }
 ])
 
 const MEDIA_MIME: Record<string, string> = {
@@ -77,6 +81,7 @@ function registerMediaProtocol(): void {
       headers: {
         'content-type': MEDIA_MIME[extname(filePath).toLowerCase()] ?? 'application/octet-stream',
         'accept-ranges': 'bytes',
+        'access-control-allow-origin': '*',
         'content-length': String(end - start + 1),
         ...(range ? { 'content-range': `bytes ${start}-${end}/${size}` } : {})
       }
